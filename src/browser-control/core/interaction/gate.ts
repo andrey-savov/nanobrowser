@@ -358,6 +358,6 @@ export async function gateTarget<T extends { target: ResolvedTarget }>(
   });
   if (!gate.prompted) return { state: current, gate };
   await ctx.tab().probe?.release(t.frame, t.objectId);
-  const fresh = await resolveRecord(ctx, t.record, t.via);
+  const fresh = await resolveRecord(ctx, t.record, t.via, t.point);
   return { state: await reacquire(fresh), gate };
 }

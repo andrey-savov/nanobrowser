@@ -1,7 +1,10 @@
 // Resolve and revalidate a target at action time: a few CDP calls, never a snapshot.
 import { LayerError } from '../../protocol/errors';
-import type { Target } from '../../protocol/schemas';
-import { isRefTarget, isSemanticTarget } from '../../protocol/schemas';
+import type { PointTarget, Target } from '../../protocol/schemas';
+import { isPointTarget, isRefTarget, isSemanticTarget } from '../../protocol/schemas';
+import type { ProbeState } from '../../probe';
+import type { Point } from '../geometry';
+import { nodeAtViewportPoint } from '../geometry';
 import type { ToolContext } from '../controller';
 import type { FrameRecord } from '../ports';
 import type { RefRecord } from '../refs';
@@ -24,7 +27,9 @@ export interface ResolvedTarget {
   /** For receipts and prompts: 'button "Delete" in row "INV-1042 Acme Corp Delete"'. */
   description: string;
   /** How the target was named, for the receipt. */
-  via: 'ref' | 'semantic';
+  via: 'ref' | 'semantic' | 'point';
+  /** Explicit viewport coordinates when resolved via a point target. */
+  point?: Point;
 }
 
 function walk(nodes: ONode[], visit: (n: ONode, ancestors: ONode[]) => void, ancestors: ONode[] = []): void {
@@ -101,7 +106,7 @@ export function describeTarget(ctx: ToolContext, record: RefRecord): string {
   const name = shownName(record.print);
   let text = `${role}${name ? ` ${quote(name)}` : ''}`;
   const tree = ctx.tab().last?.observation.tree;
-  if (tree) {
+  if (tree && record.ref) {
     walk(tree, (n, ancestors) => {
       if (n.ref !== record.ref) return;
       const row = [...ancestors]
@@ -131,6 +136,11 @@ export async function resolveTarget(
   } else if (isSemanticTarget(target)) {
     record = await resolveSemantic(ctx, target, options.fresh);
     via = 'semantic';
+  } else if (isPointTarget(target)) {
+    if (!ctx.session.capabilities.has('vision')) {
+      throw new LayerError('CAPABILITY_DISABLED', 'Coordinate targets require the "vision" capability');
+    }
+    return resolvePoint(ctx, target);
   } else {
     const capability = 'selector' in target ? 'selector' : 'vision';
     throw new LayerError(
@@ -141,25 +151,118 @@ export async function resolveTarget(
   return resolveRecord(ctx, record, via);
 }
 
+/** Resolves a viewport coordinate target by hit-testing via CDP so all safety gates still run. */
+async function resolvePoint(ctx: ToolContext, target: PointTarget): Promise<ResolvedTarget> {
+  if (!Number.isFinite(target.x) || !Number.isFinite(target.y)) {
+    throw new LayerError('INVALID_ARGUMENT', 'Coordinate target x and y must be finite numbers');
+  }
+  const tab = ctx.tab();
+  const attachment = await ctx.attach();
+  const frames = await attachment.topology.frames();
+  ctx.controller.registry.reconcile(tab.tabId, frames);
+
+  const metrics = await attachment.cdp.send<{ cssLayoutViewport: { clientWidth: number; clientHeight: number } }>(
+    undefined,
+    'Page.getLayoutMetrics',
+  );
+  if (
+    target.x < 0 ||
+    target.y < 0 ||
+    target.x >= metrics.cssLayoutViewport.clientWidth ||
+    target.y >= metrics.cssLayoutViewport.clientHeight
+  ) {
+    throw new LayerError(
+      'NOT_VISIBLE',
+      `Point (${Math.round(target.x)}, ${Math.round(target.y)}) is outside the visible viewport`,
+    );
+  }
+
+  const point: Point = { x: target.x, y: target.y };
+  const hit = await nodeAtViewportPoint(attachment.cdp, undefined, point);
+  if (!hit) {
+    throw new LayerError('NOT_VISIBLE', `No element at (${Math.round(target.x)}, ${Math.round(target.y)})`);
+  }
+
+  const frame = frames.find(f => f.frameId === hit.frameId);
+  if (!frame) {
+    throw new LayerError('FRAME_DETACHED', `The frame at (${Math.round(target.x)}, ${Math.round(target.y)}) is gone`);
+  }
+
+  const probe = tab.probe!;
+  const objectId = await probe.resolve(frame, hit.backendNodeId);
+  let record = ctx.controller.registry.findLive(tab.tabId, frame.frameId, frame.loaderId, hit.backendNodeId);
+  if (!record) {
+    try {
+      const [live, state] = await Promise.all([
+        axIdentity(ctx, frame, hit.backendNodeId),
+        probe.call<ProbeState>(frame, objectId, 'state'),
+      ]);
+      if ('hidden' in live) {
+        const [text, names] = await Promise.all([
+          probe.call<string>(frame, objectId, 'textDigest'),
+          probe.call<string>(frame, objectId, 'nameSources'),
+        ]);
+        record = {
+          ref: '',
+          tabId: tab.tabId,
+          sessionId: frame.sessionId,
+          frameId: frame.frameId,
+          loaderId: frame.loaderId,
+          backendNodeId: hit.backendNodeId,
+          source: 'layout',
+          print: { role: state.tag, name: '', tag: state.tag, text, names, nth: null, context: null },
+          stale: null,
+        };
+      } else {
+        record = {
+          ref: '',
+          tabId: tab.tabId,
+          sessionId: frame.sessionId,
+          frameId: frame.frameId,
+          loaderId: frame.loaderId,
+          backendNodeId: hit.backendNodeId,
+          source: 'ax',
+          print: { role: live.role, name: live.name, tag: state.tag, text: '', nth: null, context: null },
+          stale: null,
+        };
+      }
+    } catch (error) {
+      await probe.release(frame, objectId);
+      throw error;
+    }
+  }
+
+  return {
+    record,
+    frame,
+    frames,
+    objectId,
+    description: `${describeTarget(ctx, record)} at (${Math.round(target.x)}, ${Math.round(target.y)})`,
+    via: 'point',
+    point,
+  };
+}
+
 /** Resolves and revalidates a known record (also used again after the user approved an action). */
 export async function resolveRecord(
   ctx: ToolContext,
   record: RefRecord,
   via: ResolvedTarget['via'],
+  point?: Point,
 ): Promise<ResolvedTarget> {
   const tab = ctx.tab();
   const attachment = await ctx.attach();
   const frames = await attachment.topology.frames();
   ctx.controller.registry.reconcile(tab.tabId, frames);
   // The record may be the session's view (lookupRef); staleness lives on the registry's record.
-  if (ctx.controller.registry.get(record.ref)?.stale) {
+  if (record.ref && ctx.controller.registry.get(record.ref)?.stale) {
     // Reported with its reason (STALE_DOCUMENT, FRAME_DETACHED, DEBUGGER_DETACHED).
     lookupRef(ctx.controller.registry, ctx.session.known, record.ref, tab.tabId);
   }
   const frame = frames.find(f => f.frameId === record.frameId);
-  if (!frame) throw new LayerError('FRAME_DETACHED', `The frame of ${record.ref} is gone`);
+  if (!frame) throw new LayerError('FRAME_DETACHED', `The frame of ${record.ref || 'target'} is gone`);
   if (frame.loaderId !== record.loaderId) {
-    throw new LayerError('STALE_DOCUMENT', `The frame of ${record.ref} has loaded a new document`);
+    throw new LayerError('STALE_DOCUMENT', `The frame of ${record.ref || 'target'} has loaded a new document`);
   }
   const probe = tab.probe!;
   const objectId = await probe.resolve(frame, record.backendNodeId);
@@ -170,7 +273,9 @@ export async function resolveRecord(
     await probe.release(frame, objectId);
     throw error;
   }
-  return { record, frame, frames, objectId, description: describeTarget(ctx, record), via };
+  const baseDescription = describeTarget(ctx, record);
+  const description = point ? `${baseDescription} at (${Math.round(point.x)}, ${Math.round(point.y)})` : baseDescription;
+  return { record, frame, frames, objectId, description, via, ...(point ? { point } : {}) };
 }
 
 /**

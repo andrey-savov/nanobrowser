@@ -108,6 +108,40 @@ async function checkOnce(ctx: ToolContext, target: ResolvedTarget, needs: Needs)
   const name = target.description;
   const state = await probe.call<ProbeState>(target.frame, target.objectId, 'state');
   if (!state.connected) throw new LayerError('NODE_DETACHED', `${name} is no longer in the page`);
+  if (target.point) {
+    if (!state.enabled) throw new LayerError('DISABLED', `${name} is disabled`);
+    if (needs.editable && !state.editable) throw new LayerError('NOT_EDITABLE', `${name} does not accept text`);
+    if (!state.visible) throw new LayerError('NOT_VISIBLE', `${name} is not visible`);
+    const { cdp } = await ctx.attach();
+    const metrics = await cdp.send<{ cssLayoutViewport: { clientWidth: number; clientHeight: number } }>(
+      undefined,
+      'Page.getLayoutMetrics',
+    );
+    if (
+      target.point.x < 0 ||
+      target.point.y < 0 ||
+      target.point.x >= metrics.cssLayoutViewport.clientWidth ||
+      target.point.y >= metrics.cssLayoutViewport.clientHeight
+    ) {
+      throw new LayerError('NOT_VISIBLE', `${name} is outside the visible part of the page`);
+    }
+    const chain: ChainStep[] = [{ frame: sessionRoot(target.frames, target.frame), point: target.point }];
+    if (needs.pointer) await hitTest(ctx, target, target.point, chain, !!needs.overControls);
+    await assertAsShown(ctx, target, { context: true });
+    const quad =
+      (await firstQuad(ctx, target)) ??
+      ([
+        target.point.x,
+        target.point.y,
+        target.point.x,
+        target.point.y,
+        target.point.x,
+        target.point.y,
+        target.point.x,
+        target.point.y,
+      ] as Quad);
+    return { point: target.point, localPoint: target.point, chain, quad, state };
+  }
   await scrollIntoView(ctx, target);
   if (!state.enabled) throw new LayerError('DISABLED', `${name} is disabled`);
   if (needs.editable && !state.editable) throw new LayerError('NOT_EDITABLE', `${name} does not accept text`);

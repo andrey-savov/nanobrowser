@@ -192,6 +192,7 @@ export const AskUserArgsSchema = z.strictObject({
 export type Target = z.infer<typeof TargetSchema>;
 export type RefTarget = z.infer<typeof RefTargetSchema>;
 export type SemanticTarget = z.infer<typeof SemanticTargetSchema>;
+export type PointTarget = z.infer<typeof PointTargetSchema>;
 export type Expectation = z.infer<typeof ExpectationSchema>;
 export type Observe = z.infer<typeof ObserveSchema>;
 export type SnapshotArgs = z.infer<typeof SnapshotArgsSchema>;
@@ -218,4 +219,8 @@ export function isRefTarget(target: Target): target is RefTarget {
 
 export function isSemanticTarget(target: Target): target is SemanticTarget {
   return 'role' in target;
+}
+
+export function isPointTarget(target: Target): target is PointTarget {
+  return 'x' in target && 'y' in target;
 }

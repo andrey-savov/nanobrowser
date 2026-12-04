@@ -13,7 +13,7 @@ export const ASK_TIMEOUT_MS = 15 * 60_000;
 
 export function createAgentSession(controller: Controller, config: SessionConfig = {}): Session {
   return controller.createSession({
-    capabilities: ['human', 'files'],
+    capabilities: ['human', 'files', 'vision'],
     // Files come from chat attachments only, never a path on the user's disk.
     uploadSources: ['attachments'],
     handover: true,
