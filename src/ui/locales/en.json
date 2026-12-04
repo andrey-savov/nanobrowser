@@ -469,5 +469,19 @@
   "models.noReasoning": "does not reason",
   "notice.reasoningDropped": "This model did not take the reasoning setting; continuing without it.",
   "notice.imagesDropped": "This model did not take images; continuing without them.",
-  "notice.stopped": "Stopped · What should Nanobrowser do instead?"
+  "notice.stopped": "Stopped · What should Nanobrowser do instead?",
+  "skills.title": "Skills folder",
+  "skills.hint": "Pick a local folder of Markdown skills (such as a OneDrive or Google Drive folder). Nanobrowser caches them locally so the agent can use them in every conversation.",
+  "skills.unsupported": "This browser does not support picking a local folder.",
+  "skills.chooseFolder": "Choose folder",
+  "skills.changeFolder": "Change folder",
+  "skills.syncNow": "Sync now",
+  "skills.syncing": "Syncing…",
+  "skills.removeFolder": "Remove folder",
+  "skills.countOne": "{count} skill",
+  "skills.count": "{count} skills",
+  "skills.syncedAt": "Synced {time}",
+  "skills.truncated": "Some skills were skipped because the folder exceeded the maximum skill count or size limit.",
+  "skills.empty": "No Markdown skills (*.md or */SKILL.md) were found in this folder.",
+  "skills.syncFailed": "Could not sync the skills folder."
 }

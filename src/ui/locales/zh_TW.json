@@ -469,5 +469,19 @@
   "models.noReasoning": "不推理",
   "notice.reasoningDropped": "此模型不接受推理設定；將不使用該設定繼續。",
   "notice.imagesDropped": "此模型不接受圖片；將不使用圖片繼續。",
-  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？"
+  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？",
+  "skills.title": "技能資料夾",
+  "skills.hint": "選擇一個包含 Markdown 技能檔案的本機資料夾（例如 OneDrive 或 Google Drive 同步資料夾）。Nanobrowser 會在本機快取這些技能，供代理在每次對話中使用。",
+  "skills.unsupported": "目前瀏覽器不支援選擇本機資料夾。",
+  "skills.chooseFolder": "選擇資料夾",
+  "skills.changeFolder": "更換資料夾",
+  "skills.syncNow": "立即同步",
+  "skills.syncing": "同步中…",
+  "skills.removeFolder": "移除資料夾",
+  "skills.countOne": "{count} 個技能",
+  "skills.count": "{count} 個技能",
+  "skills.syncedAt": "同步於 {time}",
+  "skills.truncated": "部分技能已略過，因為資料夾超出了最大技能數量或大小限制。",
+  "skills.empty": "此資料夾中未找到 Markdown 技能檔案（*.md 或 */SKILL.md）。",
+  "skills.syncFailed": "無法同步技能資料夾。"
 }

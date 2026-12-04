@@ -56,6 +56,7 @@ import { checkSave } from '@src/agent/save-file';
 import { conversationMarkdown, exportName } from '@src/agent/export';
 import { isBlockedSite, quote } from '@src/browser-control';
 import { clearShortcuts, isStartUrl } from '@src/store/shortcuts';
+import { DEFAULT_SKILLS_STATE, SKILLS_STORAGE_KEY, clearSkills, skillsStorage } from '@src/store/skills';
 import { OLD_KEYS, UPGRADE_KEY, deleteOldChats } from '@src/store/legacy';
 import { upgradeFromOldVersion } from './upgrade';
 import { WHATS_NEW_KEY } from '@src/store/whats-new';
@@ -733,6 +734,7 @@ export class RunManager {
       for (const c of await listConversations()) await this.#delete(c.id, false);
       await deleteEverything();
       await clearShortcuts();
+      await clearSkills();
       // The old conversations go first: with them still there and the upgrade record gone, a worker start in between
       // would run the move again.
       await deleteOldChats();
@@ -741,6 +743,7 @@ export class RunManager {
         'nb.providers',
         'nb.keys',
         'nb.siteRules',
+        SKILLS_STORAGE_KEY,
         UPGRADE_KEY,
         WHATS_NEW_KEY,
         RATING_KEY,
@@ -1130,11 +1133,13 @@ export class RunManager {
     try {
       const model = await resolveModel(await livePair(conversationId));
       const settings = (await settingsStorage.get()) ?? DEFAULT_SETTINGS;
+      const skillsState = (await skillsStorage.get()) ?? DEFAULT_SKILLS_STATE;
       const tools = toolsForRun({ vision: model.profile.vision });
       const system = agentSystemPrompt({
         responseLanguage: settings.responseLanguage,
         tools: tools.map(t => t.name),
         customInstructions: settings.customInstructions,
+        skills: skillsState.skills,
       });
       const unverified = new Set(((await getRun(conversationId))?.debt ?? []).map(d => d.toolCallId));
       const result = await runCompaction({
@@ -1290,6 +1295,7 @@ export class RunManager {
       try {
         const model = await resolveModel(await starting);
         const settings = (await settingsStorage.get()) ?? DEFAULT_SETTINGS;
+        const skillsState = (await skillsStorage.get()) ?? DEFAULT_SKILLS_STATE;
         record.model = await runModel(model.ref);
         if (record.model) {
           // Written now, so a run the restart cuts still counts its model's outcome.
@@ -1309,6 +1315,7 @@ export class RunManager {
             responseLanguage: settings.responseLanguage,
             tools: tools.map(t => t.name),
             customInstructions: settings.customInstructions,
+            skills: skillsState.skills,
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,

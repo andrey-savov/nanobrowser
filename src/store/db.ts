@@ -10,10 +10,11 @@ export interface NanoDB extends DBSchema {
   runs: { key: string; value: RunRecord; indexes: { status: string } };
   blobs: { key: string; value: StoredBlob; indexes: { conversationId: string } };
   shortcuts: { key: string; value: StoredShortcut };
+  handles: { key: string; value: { id: string; handle: FileSystemDirectoryHandle } };
 }
 
 export const DB_NAME = 'nanobrowser';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 let opening: Promise<IDBPDatabase<NanoDB>> | null = null;
 
@@ -26,6 +27,9 @@ export function db(): Promise<IDBPDatabase<NanoDB>> {
         database.createObjectStore('runs', { keyPath: 'conversationId' }).createIndex('status', 'status');
         database.createObjectStore('blobs', { keyPath: 'id' }).createIndex('conversationId', 'conversationId');
         database.createObjectStore('shortcuts', { keyPath: 'id' });
+      }
+      if (oldVersion < 2) {
+        database.createObjectStore('handles', { keyPath: 'id' });
       }
     },
     blocking() {

@@ -1,6 +1,8 @@
 // The system prompt. Short and stable, so the prompt prefix stays cached:
 // the page header is the only part of a request that changes every turn.
 import { CUSTOM_INSTRUCTIONS_MAX } from '@src/store/types';
+import { SKILLS_TOTAL_MAX } from '@src/store/skills';
+import type { SkillEntry } from '@src/store/skills';
 export interface PromptOptions {
   /** Answer in this language; 'auto' follows the user's message. */
   responseLanguage?: string;
@@ -8,6 +10,8 @@ export interface PromptOptions {
   tools?: string[];
   /** The user's custom instructions; at most CUSTOM_INSTRUCTIONS_MAX characters are sent. */
   customInstructions?: string;
+  /** Loaded skills from the user's local Skills folder. */
+  skills?: SkillEntry[];
 }
 
 /** The contract for untrusted content. */
@@ -97,6 +101,37 @@ export function agentSystemPrompt(options: PromptOptions = {}): string {
       `## The user's custom instructions\n\nThe user wrote these in Settings. They apply to every conversation.\n\n<custom-instructions>\n${custom}\n</custom-instructions>`,
     );
   }
+  const skillsBlock = formatSkills(options.skills);
+  if (skillsBlock) {
+    sections.push(
+      `## Skills\n\nReusable skills loaded from the user's Skills folder. Follow a skill when it matches the user's task.\n\n<skills>\n${skillsBlock}\n</skills>`,
+    );
+  }
   sections.push(`## Language\n\n${languageRule(options.responseLanguage)}`);
   return sections.join('\n\n');
+}
+
+function defuseSkillsTag(text: string): string {
+  return text.replace(/<\/skills>/gi, '< /skills>');
+}
+
+function formatSkills(skills?: SkillEntry[]): string {
+  if (!skills?.length) return '';
+  const blocks: string[] = [];
+  let total = 0;
+  for (const skill of skills) {
+    const name = defuseSkillsTag(skill.name.trim());
+    const description = defuseSkillsTag(skill.description.trim());
+    const content = defuseSkillsTag(skill.content.trim());
+    if (!name && !content) continue;
+    const parts = [`### ${name || skill.relativePath}`];
+    if (description) parts.push(description);
+    if (content) parts.push(content);
+    const block = parts.join('\n');
+    const separator = blocks.length ? 2 : 0;
+    if (total + separator + block.length > SKILLS_TOTAL_MAX) break;
+    total += separator + block.length;
+    blocks.push(block);
+  }
+  return blocks.join('\n\n');
 }
