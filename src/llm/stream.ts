@@ -177,6 +177,37 @@ const isImagePart = (part: unknown) => {
   return p?.type === 'image' || (p?.type === 'file' && !!p.mediaType?.startsWith('image/'));
 };
 
+const BEDROCK_CACHE_POINT = { bedrock: { cachePoint: { type: 'default' } } } as const;
+
+/**
+ * Adds Amazon Bedrock prompt cache checkpoints to the system message and the last stable conversation message
+ * (before the final message/ephemeral page header) so both the system prefix and multi-turn history stay cached.
+ */
+export function withBedrockCachePoints(
+  system: string | undefined,
+  messages: ModelMessage[],
+): {
+  system: string | { role: 'system'; content: string; providerOptions: typeof BEDROCK_CACHE_POINT } | undefined;
+  messages: ModelMessage[];
+} {
+  const cachedSystem = system
+    ? { role: 'system' as const, content: system, providerOptions: BEDROCK_CACHE_POINT }
+    : undefined;
+  const cacheIndex = messages.length >= 2 ? messages.length - 2 : -1;
+  const out = messages.map((m, i) =>
+    i === cacheIndex
+      ? ({ ...m, providerOptions: { ...(m.providerOptions ?? {}), ...BEDROCK_CACHE_POINT } } as ModelMessage)
+      : m,
+  );
+  return { system: cachedSystem, messages: out };
+}
+
+/** True when Bedrock refuses cachePoint blocks (e.g., a model that does not support prompt caching). */
+export function refusesCachePoint(status: number | undefined, message: string): boolean {
+  if (status !== undefined && status !== 400 && status !== 422) return false;
+  return /cachepoint|cache_point|prompt\s*cach/i.test(message);
+}
+
 /** The messages with each image replaced by a short note; null when there was none. */
 export function withoutImages(messages: ModelMessage[]): ModelMessage[] | null {
   let found = false;
@@ -215,6 +246,7 @@ async function streamTurnNow(request: TurnRequest): Promise<TurnResult> {
   let noneRefused = false;
   let messages = request.messages;
   let imagesDropped = false;
+  let cachePointsDropped = false;
   let reasoningIgnored = false;
   let maxOutputTokens = request.maxOutputTokens ?? request.chat.spec.maxOutputTokens;
   let outputLimit: number | undefined;
@@ -227,10 +259,14 @@ async function streamTurnNow(request: TurnRequest): Promise<TurnResult> {
     let usage: TokenUsage | null = null;
     let failure: unknown;
     try {
+      const prepared =
+        request.chat.spec.kind === 'bedrock' && !cachePointsDropped
+          ? withBedrockCachePoints(request.system, messages)
+          : { system: request.system, messages };
       const result = streamText({
         model: request.chat.model,
-        system: request.system,
-        messages,
+        system: prepared.system,
+        messages: prepared.messages,
         tools,
         toolChoice: tools ? (request.toolChoice ?? 'auto') : undefined,
         maxOutputTokens,
@@ -331,6 +367,16 @@ async function streamTurnNow(request: TurnRequest): Promise<TurnResult> {
     ) {
       maxOutputTokens = Math.max(MIN_OUTPUT_LIMIT, Math.floor(maxOutputTokens / 2));
       outputLimit = maxOutputTokens;
+      attempt--;
+      continue;
+    }
+    if (
+      fallback &&
+      request.chat.spec.kind === 'bedrock' &&
+      !cachePointsDropped &&
+      refusesCachePoint(status, errorText(failure))
+    ) {
+      cachePointsDropped = true;
       attempt--;
       continue;
     }
