@@ -13,7 +13,7 @@ import { Button, Input, Notice, Select, Switch } from '@src/ui/components';
 import { useStorage } from '@src/ui/hooks';
 import { setLanguage, t, useLanguage } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
-import { applyTheme } from '@src/ui/theme';
+import { applyAppearance, applyTheme } from '@src/ui/theme';
 import { KeyInput, KeyLink, KINDS, ListedCount, OriginFix } from './ProvidersSection';
 import { SettingsCard, SettingsRow } from './SettingsCard';
 import { BrowserFeaturesRow } from './BrowserFeaturesCard';
@@ -34,6 +34,10 @@ export function Welcome() {
   const tabId = useRef<number | undefined>();
   useEffect(() => void setLanguage(settings.uiLanguage), [settings.uiLanguage]);
   useEffect(() => applyTheme(settings.theme), [settings.theme]);
+  useEffect(
+    () => applyAppearance(settings.fontFamily, settings.backgroundColor),
+    [settings.fontFamily, settings.backgroundColor],
+  );
   useEffect(() => {
     void chrome.tabs.getCurrent().then(tab => (tabId.current = tab?.id));
   }, []);

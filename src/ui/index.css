@@ -49,6 +49,24 @@ body {
   @apply bg-nb-canvas font-sans text-sm leading-normal text-nb-fg antialiased;
 }
 
+/* Optional user font overrides from Settings → Appearance. */
+:root[data-nb-font='sans'] body,
+:root[data-nb-font='sans'] .font-serif {
+  font-family: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+    'Noto Color Emoji';
+}
+
+:root[data-nb-font='serif'] body,
+:root[data-nb-font='serif'] .font-sans {
+  font-family: ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
+}
+
+:root[data-nb-font='mono'] body,
+:root[data-nb-font='mono'] .font-sans,
+:root[data-nb-font='mono'] .font-serif {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+}
+
 /* Checkboxes, radios and sliders in the brand's blue. */
 input,
 progress {

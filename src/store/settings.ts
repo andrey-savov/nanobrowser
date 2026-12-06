@@ -10,6 +10,7 @@ import type { LivePair, ModelRef, PermissionMode } from './types';
 
 export type UiLanguage = 'auto' | 'en' | 'zh_CN' | 'zh_TW';
 export type Theme = 'system' | 'light' | 'dark';
+export type FontFamily = 'system' | 'sans' | 'serif' | 'mono';
 
 export interface Settings {
   defaultMode: PermissionMode;
@@ -20,6 +21,10 @@ export interface Settings {
   /** Custom instructions; at most CUSTOM_INSTRUCTIONS_MAX characters reach the prompt. */
   customInstructions: string;
   theme: Theme;
+  /** Font preset for the extension UI and chat answers; 'system' keeps the default. */
+  fontFamily: FontFamily;
+  /** Custom hex background color (#rrggbb), or '' to use the active theme's default. */
+  backgroundColor: string;
   uiLanguage: UiLanguage;
   /** 'auto': answer in the language of the user's message. */
   responseLanguage: string;
@@ -47,6 +52,8 @@ export const DEFAULT_SETTINGS: Settings = {
   turnCap: 100,
   customInstructions: '',
   theme: 'system',
+  fontFamily: 'system',
+  backgroundColor: '',
   uiLanguage: 'auto',
   responseLanguage: 'auto',
   voiceModel: null,

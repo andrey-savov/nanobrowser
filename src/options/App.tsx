@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, settingsStorage } from '@src/store/settings';
 import { useStorage } from '@src/ui/hooks';
 import { setLanguage, t, useLanguage } from '@src/ui/i18n';
-import { applyTheme } from '@src/ui/theme';
+import { applyAppearance, applyTheme } from '@src/ui/theme';
 import type { MessageKey } from '@src/ui/i18n';
 import { GeneralSection } from './GeneralSection';
 import { ProvidersSection } from './ProvidersSection';
@@ -43,6 +43,10 @@ export function App() {
   }, []);
   useEffect(() => void setLanguage(settings.uiLanguage), [settings.uiLanguage]);
   useEffect(() => applyTheme(settings.theme), [settings.theme]);
+  useEffect(
+    () => applyAppearance(settings.fontFamily, settings.backgroundColor),
+    [settings.fontFamily, settings.backgroundColor],
+  );
   const active = SECTIONS.find(s => s.id === section) ?? SECTIONS[0];
   const go = (id: string) => {
     setSection(id);

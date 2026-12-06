@@ -2,7 +2,7 @@
 // border, and the keyboard shortcut that opens the panel.
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, settingsStorage } from '@src/store/settings';
-import type { Theme, UiLanguage } from '@src/store/settings';
+import type { FontFamily, Theme, UiLanguage } from '@src/store/settings';
 import { AutoNotice } from '@src/ui/auto-notice';
 import { Button, Input, Select, Switch } from '@src/ui/components';
 import { useStorage } from '@src/ui/hooks';
@@ -141,6 +141,38 @@ export function GeneralSection() {
             <option value="light">{t('theme.light')}</option>
             <option value="dark">{t('theme.dark')}</option>
           </Select>
+        </SettingsRow>
+        <SettingsRow label={t('appearance.font')} description={t('appearance.fontHint')}>
+          <Select
+            aria-label={t('appearance.font')}
+            value={settings.fontFamily}
+            onChange={e => void settingsStorage.set(s => ({ ...s, fontFamily: e.target.value as FontFamily }))}>
+            <option value="system">{t('appearance.font.system')}</option>
+            <option value="sans">{t('appearance.font.sans')}</option>
+            <option value="serif">{t('appearance.font.serif')}</option>
+            <option value="mono">{t('appearance.font.mono')}</option>
+          </Select>
+        </SettingsRow>
+        <SettingsRow label={t('appearance.bgColor')} description={t('appearance.bgColorHint')}>
+          <div className="flex items-center gap-2">
+            <input
+              aria-label={t('appearance.bgColor')}
+              type="color"
+              className="h-9 w-11 cursor-pointer rounded-md border border-nb-border bg-transparent p-0.5"
+              value={settings.backgroundColor || (settings.theme === 'dark' ? '#0a1220' : '#fafbfd')}
+              onChange={e => void settingsStorage.set(s => ({ ...s, backgroundColor: e.target.value }))}
+            />
+            {settings.backgroundColor ? (
+              <>
+                <span className="font-mono text-xs text-nb-muted">{settings.backgroundColor}</span>
+                <Button
+                  variant="ghost"
+                  onClick={() => void settingsStorage.set(s => ({ ...s, backgroundColor: '' }))}>
+                  {t('appearance.bgReset')}
+                </Button>
+              </>
+            ) : null}
+          </div>
         </SettingsRow>
         <SettingsRow label={t('general.pageBorder')} description={t('general.pageBorderHint')}>
           <Switch
