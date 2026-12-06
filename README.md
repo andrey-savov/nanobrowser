@@ -26,6 +26,15 @@ Nanobrowser is an open-source AI agent that works in your own browser. Tell it a
 
 ❤️ Support the project by [sponsoring us](https://github.com/sponsors/alexchenzl). Every contribution helps keep Nanobrowser free and open source.
 
+## ✨ Fork Enhancements
+
+This fork (`andrey-savov/nanobrowser`) adds the following features and improvements on top of upstream:
+
+- **Vision coordinate clicking (`{x, y}`)**: Full coordinate-based clicking gated by the `vision` browser-control capability (enabled in agent sessions). Uses CDP `DOM.getNodeForLocation` hit-testing so all safety gates (secret fields, payment/grant handovers, and sensitive-action confirmations) still apply, while dispatching clicks at the exact requested `{x, y}` viewport coordinates.
+- **Local Skills Folder picker & sync**: Choose any local folder (including cloud-synced folders like OneDrive or Google Drive) in **Settings → Memory → Skills Folder** via the File System Access API. Scans `*.md` and `*/SKILL.md` files (with optional YAML frontmatter for `name` and `description`), persists the directory handle in IndexedDB, caches synced skills for the background service worker, and automatically injects their manifests into every session's system prompt inside `<skills>...</skills>`.
+- **AWS Bedrock prompt caching**: Automatically attaches Bedrock `cachePoint` checkpoints to the system prompt and the penultimate conversation message on Bedrock requests so both the static prefix (instructions, skills, tools) and multi-turn history stay cached, with seamless fallback for Bedrock models that do not support `cachePoint`.
+- **No in-app nudges**: Removed the side-panel rating prompt (`RatingCard`) and "What's new" release banner (`WhatsNewCard`).
+
 ## 🔥 Why Nanobrowser?
 
 - **Free.** No subscription and no hidden costs. Use your own API key or a local model, and pay only for what you use.
