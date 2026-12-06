@@ -21,8 +21,6 @@ import { Transcript } from './Transcript';
 import { HistoryDrawer } from './History';
 import { Cards, containsCardNumber } from './Cards';
 import { NoticeCard } from './NoticeCard';
-import { WhatsNewCard, useWhatsNew } from './WhatsNewCard';
-import { RatingCard, ratingMovedOn, useRatingCard } from './RatingCard';
 import { TabBar } from './TabBar';
 import { QueueList, RunBar } from './RunControls';
 import type { MessageKey } from '@src/ui/i18n';
@@ -72,7 +70,6 @@ export function App() {
   // The no-model card waits for the providers to be read, so it does not flash while the panel opens.
   const providersRead = useSyncExternalStore(providersStorage.subscribe, () => providersStorage.getSnapshot() !== null);
   const apiKeys = useStorage(keysStorage, NO_KEYS);
-  const whatsNew = useWhatsNew();
   // Voice input: the panel sends the recording to the chosen voice model's provider, with its key.
   const voice = voiceSetup(settings, providers, apiKeys);
   const transcribe = voice
@@ -224,10 +221,8 @@ export function App() {
     void settingsStorage.set(s => ({ ...s, defaultModel: next.model, reasoning: next.reasoning }));
   };
   const active = isActive(state.status);
-  const ratingCard = useRatingCard(state.conversationId, state.startedAt, active, !!whatsNew);
-  /** Sends a command the user gave that starts a run; with the rating card showing, it is their Maybe later. */
+  /** Sends a command the user gave that starts a run. */
   const startRun = (command: PanelCommand) => {
-    if (ratingCard) ratingMovedOn();
     client?.send(command);
   };
   const history = state.entries.filter(e => e.kind === 'user').map(e => (e as { text: string }).text);
@@ -434,7 +429,7 @@ export function App() {
           </div>
           {/* With no model, the no-model card above the composer takes the quick start's place. */}
           {/* The quick start stays hidden while the What's new card shows. */}
-          {state.loaded && models.length && !whatsNew ? (
+          {state.loaded && models.length ? (
             <ul className="flex flex-col items-start gap-2 px-3 pb-2" aria-label={t('panel.starters')}>
               {starters.map(s => (
                 <li key={s.key} className="max-w-full">
@@ -514,9 +509,6 @@ export function App() {
         history={history}
         notice={
           <>
-            {/* The What's new card comes first; the notices below still show under it. The rating card waits for it (useRatingCard). */}
-            {whatsNew ? <WhatsNewCard release={whatsNew} /> : null}
-            {ratingCard ? <RatingCard /> : null}
             {attachError ? (
               <p className="text-xs text-amber-700 dark:text-amber-300" role="alert">
                 {attachError}
