@@ -53,10 +53,17 @@ import { notifyFinished, notifyNeeds } from './notify';
 import { thumbnail } from './thumbnail';
 import { isNumberedCopy, saveText } from './downloads';
 import { checkSave } from '@src/agent/save-file';
+import { parseSaveSkillArgs } from '@src/agent/save-skill';
 import { conversationMarkdown, exportName } from '@src/agent/export';
 import { isBlockedSite, quote } from '@src/browser-control';
 import { clearShortcuts, isStartUrl } from '@src/store/shortcuts';
-import { DEFAULT_SKILLS_STATE, SKILLS_STORAGE_KEY, clearSkills, skillsStorage } from '@src/store/skills';
+import {
+  DEFAULT_SKILLS_STATE,
+  SKILLS_STORAGE_KEY,
+  clearSkills,
+  saveSkillToFolder,
+  skillsStorage,
+} from '@src/store/skills';
 import { OLD_KEYS, UPGRADE_KEY, deleteOldChats } from '@src/store/legacy';
 import { upgradeFromOldVersion } from './upgrade';
 import { WHATS_NEW_KEY } from '@src/store/whats-new';
@@ -996,16 +1003,29 @@ export class RunManager {
   }
 
   /**
-   * The agent tools the worker runs: `save_file`. It follows the mode: in Ask mode the Save file card asks; in Auto
-   * mode the file is saved. Either way an existing file is never overwritten. Saving needs Chrome's downloads
-   * permission, which only a user's click can allow: until it is allowed, the card asks in Auto mode too, and the file
-   * is never saved without it.
+   * The agent tools the worker runs: `save_file` and `save_skill`. `save_file` follows the mode: in Ask mode the Save
+   * file card asks; in Auto mode the file is saved. Either way an existing file is never overwritten. Saving needs
+   * Chrome's downloads permission, which only a user's click can allow: until it is allowed, the card asks in Auto
+   * mode too, and the file is never saved without it. `save_skill` writes a Markdown skill into the user's configured
+   * Skills folder.
    */
   async #agentTool(
     conversationId: string,
     call: ToolCallRequest,
     signal: AbortSignal,
   ): Promise<{ text: string; isError: boolean }> {
+    if (call.toolName === 'save_skill') {
+      const parsed = parseSaveSkillArgs((call.input ?? {}) as Record<string, unknown>);
+      if (!parsed.ok) return { text: `error INVALID_ARGUMENT (nothing saved)\n${parsed.reason}`, isError: true };
+      const res = await saveSkillToFolder(parsed.input);
+      if (!res.ok) {
+        return { text: `error ${res.code.toUpperCase()} (nothing saved)\n${res.message}`, isError: true };
+      }
+      return {
+        text: `save_skill · saved ${quote(res.skill.name, 120)} to ${quote(res.path, 120)} in ${quote(res.folderName, 120)}.`,
+        isError: false,
+      };
+    }
     if (call.toolName !== 'save_file') return { text: `error: ${call.toolName} is not available.`, isError: true };
     const args = (call.input ?? {}) as Record<string, unknown>;
     const check = checkSave(args);

@@ -79,6 +79,10 @@ function toolGuide(tools: string[]): string {
     lines.push(
       '- ask_user asks the user a question (kind "input") or hands them a step (kind "takeover"). For a takeover, the message says only what the user should do now, in a short plain sentence, e.g. "Sign in to GitHub in this tab, then press Done." Do not repeat the task or say what you will do after.',
     );
+  if (has('save_skill'))
+    lines.push(
+      "- save_skill saves a reusable Markdown skill into the user's configured Skills folder when the user asks to save a workflow or procedure as a skill.",
+    );
   lines.push(
     '',
     'Example: the user asks for the price of the first result. snapshot → read the price from the outline → done(success, "The first result costs …").',

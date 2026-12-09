@@ -39,6 +39,17 @@ export const skillsStorage = createStorage<SkillsState>(SKILLS_STORAGE_KEY, DEFA
   liveUpdate: true,
 });
 
+export interface SaveSkillInput {
+  name: string;
+  description?: string;
+  content: string;
+  filename?: string;
+}
+
+export type SaveSkillResult =
+  | { ok: true; skill: SkillEntry; path: string; folderName: string }
+  | { ok: false; code: 'no_folder' | 'permission_denied' | 'invalid_input' | 'write_failed'; message: string };
+
 interface DirectoryHandleWithPermissions extends FileSystemDirectoryHandle {
   queryPermission?: (descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
   requestPermission?: (descriptor?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
@@ -46,10 +57,16 @@ interface DirectoryHandleWithPermissions extends FileSystemDirectoryHandle {
 
 function unquoteYaml(value: string): string {
   const trimmed = value.trim();
-  if (
-    trimmed.length >= 2 &&
-    ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'")))
-  ) {
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (typeof parsed === 'string') return parsed.trim();
+    } catch {
+      // Fall back to stripping outer quotes for non-JSON double-quoted YAML values.
+    }
+    return trimmed.slice(1, -1).trim();
+  }
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
     return trimmed.slice(1, -1).trim();
   }
   return trimmed;
@@ -172,15 +189,22 @@ export async function clearSkills(): Promise<void> {
   await skillsStorage.set(DEFAULT_SKILLS_STATE);
 }
 
-async function ensureReadPermission(handle: FileSystemDirectoryHandle): Promise<void> {
+async function ensureFolderPermission(
+  handle: FileSystemDirectoryHandle,
+  mode: 'read' | 'readwrite' = 'readwrite',
+): Promise<void> {
   const permHandle = handle as DirectoryHandleWithPermissions;
-  const query = permHandle.queryPermission ? await permHandle.queryPermission({ mode: 'read' }) : 'granted';
+  const query = permHandle.queryPermission ? await permHandle.queryPermission({ mode }) : 'granted';
   if (query === 'granted') return;
   if (query === 'prompt' && permHandle.requestPermission) {
-    const requested = await permHandle.requestPermission({ mode: 'read' });
+    const requested = await permHandle.requestPermission({ mode });
     if (requested === 'granted') return;
   }
-  throw new Error('Permission to read the skills folder was denied.');
+  throw new Error(
+    mode === 'readwrite'
+      ? 'Write permission for the skills folder was denied. Re-select or re-sync the folder to grant write access.'
+      : 'Permission to read the skills folder was denied.',
+  );
 }
 
 /**
@@ -191,7 +215,7 @@ export async function syncSkillsFolder(handle?: FileSystemDirectoryHandle): Prom
   if (!target) {
     throw new Error('No skills folder is connected.');
   }
-  await ensureReadPermission(target);
+  await ensureFolderPermission(target, 'readwrite');
   const { skills, truncated } = await scanSkillsDirectory(target);
   const next: SkillsState = {
     folderName: target.name,
@@ -201,4 +225,124 @@ export async function syncSkillsFolder(handle?: FileSystemDirectoryHandle): Prom
   };
   await skillsStorage.set(next);
   return next;
+}
+
+/** Derives a safe single-segment `.md` filename from a user-supplied filename or skill name. */
+export function sanitizeSkillFilename(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\.md$/i, '');
+  const slug = trimmed
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  if (!slug) return null;
+  return `${slug}.md`;
+}
+
+function formatSkillMarkdown(name: string, description: string, content: string): string {
+  const lines = ['---', `name: ${JSON.stringify(name)}`];
+  if (description) {
+    lines.push(`description: ${JSON.stringify(description)}`);
+  }
+  lines.push('---', '', content, '');
+  return lines.join('\n');
+}
+
+/**
+ * Saves a Markdown skill file to the configured local skills folder and refreshes `skillsStorage`.
+ */
+export async function saveSkillToFolder(
+  input: SaveSkillInput,
+  handle?: FileSystemDirectoryHandle,
+): Promise<SaveSkillResult> {
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  const description = typeof input.description === 'string' ? input.description.trim() : '';
+  const content = typeof input.content === 'string' ? input.content.trim() : '';
+
+  if (!name) {
+    return { ok: false, code: 'invalid_input', message: 'Skill name must be a non-empty string.' };
+  }
+  if (!content) {
+    return { ok: false, code: 'invalid_input', message: 'Skill content must be a non-empty string.' };
+  }
+  if (content.length > SKILL_CONTENT_MAX) {
+    return {
+      ok: false,
+      code: 'invalid_input',
+      message: `Skill content exceeds the maximum length of ${SKILL_CONTENT_MAX} characters.`,
+    };
+  }
+
+  const rawFilename = typeof input.filename === 'string' && input.filename.trim() ? input.filename : name;
+  const fileName = sanitizeSkillFilename(rawFilename);
+  if (!fileName) {
+    return {
+      ok: false,
+      code: 'invalid_input',
+      message: 'Could not derive a valid filename from the provided filename or skill name.',
+    };
+  }
+
+  const target = handle ?? (await getSkillsFolderHandle());
+  if (!target) {
+    return {
+      ok: false,
+      code: 'no_folder',
+      message: 'No skills folder is configured. Choose a skills folder in Settings → Memory.',
+    };
+  }
+
+  const permHandle = target as DirectoryHandleWithPermissions;
+  const permission = permHandle.queryPermission ? await permHandle.queryPermission({ mode: 'readwrite' }) : 'granted';
+  if (permission !== 'granted') {
+    return {
+      ok: false,
+      code: 'permission_denied',
+      message:
+        'Write permission for the skills folder is not granted. Re-sync or re-select the skills folder in Settings → Memory to grant write permission.',
+    };
+  }
+
+  const markdown = formatSkillMarkdown(name, description, content);
+  const now = Date.now();
+
+  try {
+    const fileHandle = await target.getFileHandle(fileName, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(markdown);
+    await writable.close();
+  } catch (err) {
+    return {
+      ok: false,
+      code: 'write_failed',
+      message: err instanceof Error ? err.message : 'Failed to write skill file.',
+    };
+  }
+
+  const savedSkill = parseSkillMarkdown(markdown, fileName, now);
+  const syncedAt = new Date(now).toISOString();
+
+  if (typeof target.values === 'function') {
+    const { skills, truncated } = await scanSkillsDirectory(target);
+    await skillsStorage.set({
+      folderName: target.name,
+      syncedAt,
+      skills,
+      ...(truncated ? { truncated: true } : {}),
+    });
+  } else {
+    const current = (await skillsStorage.get()) ?? DEFAULT_SKILLS_STATE;
+    const filtered = current.skills.filter(s => s.relativePath.toLowerCase() !== fileName.toLowerCase());
+    const nextSkills = [...filtered, savedSkill]
+      .sort((a, b) => a.relativePath.toLowerCase().localeCompare(b.relativePath.toLowerCase()))
+      .slice(0, SKILLS_MAX_COUNT);
+    await skillsStorage.set({
+      folderName: target.name,
+      syncedAt,
+      skills: nextSkills,
+      ...(filtered.length + 1 > SKILLS_MAX_COUNT ? { truncated: true } : {}),
+    });
+  }
+
+  return { ok: true, skill: savedSkill, path: fileName, folderName: target.name };
 }

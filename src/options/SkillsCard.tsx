@@ -39,7 +39,7 @@ export function SkillsCard() {
     setError(null);
     setBusy(true);
     try {
-      const handle = await picker({ mode: 'read' });
+      const handle = await picker({ mode: 'readwrite' });
       await saveSkillsFolderHandle(handle);
       await syncSkillsFolder(handle);
     } catch (err) {

@@ -7,7 +7,9 @@ import {
   DEFAULT_SKILLS_STATE,
   getSkillsFolderHandle,
   parseSkillMarkdown,
+  sanitizeSkillFilename,
   saveSkillsFolderHandle,
+  saveSkillToFolder,
   scanSkillsDirectory,
   SKILL_CONTENT_MAX,
   SKILLS_MAX_COUNT,
@@ -35,11 +37,8 @@ interface MockDir {
 }
 
 function makeDirHandle(dir: MockDir): FileSystemDirectoryHandle {
-  const handles: FileSystemHandle[] = dir.entries.map(entry => {
-    if (entry.kind === 'directory') {
-      return makeDirHandle(entry);
-    }
-    return {
+  const toFileHandle = (entry: MockFile): FileSystemFileHandle =>
+    ({
       kind: 'file',
       name: entry.name,
       getFile: async () =>
@@ -47,16 +46,38 @@ function makeDirHandle(dir: MockDir): FileSystemDirectoryHandle {
           text: async () => entry.content,
           lastModified: entry.lastModified ?? 1_700_000_000_000,
         }) as unknown as File,
-    } as unknown as FileSystemFileHandle;
-  });
+      createWritable: async () => {
+        let buffer = '';
+        return {
+          write: async (data: string) => {
+            buffer += data;
+          },
+          close: async () => {
+            entry.content = buffer;
+            entry.lastModified = Date.now();
+          },
+        };
+      },
+    }) as unknown as FileSystemFileHandle;
 
   const handle = {
     kind: 'directory' as const,
     name: dir.name,
     values: async function* () {
-      for (const h of handles) {
-        yield h;
+      for (const entry of dir.entries) {
+        yield entry.kind === 'directory' ? makeDirHandle(entry) : toFileHandle(entry);
       }
+    },
+    getFileHandle: async (name: string, options?: { create?: boolean }) => {
+      let existing = dir.entries.find((e): e is MockFile => e.kind === 'file' && e.name === name);
+      if (!existing) {
+        if (!options?.create) {
+          throw new DOMException(`File not found: ${name}`, 'NotFoundError');
+        }
+        existing = { kind: 'file', name, content: '' };
+        dir.entries.push(existing);
+      }
+      return toFileHandle(existing);
     },
     ...(dir.queryPermission ? { queryPermission: dir.queryPermission } : {}),
     ...(dir.requestPermission ? { requestPermission: dir.requestPermission } : {}),
@@ -216,7 +237,10 @@ describe('scanSkillsDirectory', () => {
 
     const result = await scanSkillsDirectory(root);
     expect(result.truncated).toBe(true);
-    const totalChars = result.skills.reduce((sum, s) => sum + s.name.length + s.description.length + s.content.length, 0);
+    const totalChars = result.skills.reduce(
+      (sum, s) => sum + s.name.length + s.description.length + s.content.length,
+      0,
+    );
     expect(totalChars).toBeLessThanOrEqual(SKILLS_TOTAL_MAX);
     expect(result.skills.length).toBeLessThan(count);
   });
@@ -263,8 +287,8 @@ describe('skills store persistence, permissions, and clearing', () => {
     });
 
     const state = await syncSkillsFolder(handle);
-    expect(queryPermission).toHaveBeenCalledWith({ mode: 'read' });
-    expect(requestPermission).toHaveBeenCalledWith({ mode: 'read' });
+    expect(queryPermission).toHaveBeenCalledWith({ mode: 'readwrite' });
+    expect(requestPermission).toHaveBeenCalledWith({ mode: 'readwrite' });
     expect(state.skills).toHaveLength(1);
   });
 
@@ -290,5 +314,194 @@ describe('skills store persistence, permissions, and clearing', () => {
 
   it('throws when no handle is passed and none is stored', async () => {
     await expect(syncSkillsFolder()).rejects.toThrow(/no skills folder/i);
+  });
+});
+
+describe('sanitizeSkillFilename', () => {
+  it('slugifies names and ensures a single .md filename', () => {
+    expect(sanitizeSkillFilename('GitHub Triage')).toBe('github-triage.md');
+    expect(sanitizeSkillFilename('deploy.MD')).toBe('deploy.md');
+    expect(sanitizeSkillFilename('  My_Skill 2  ')).toBe('my_skill-2.md');
+  });
+
+  it('strips path traversal, slashes, and leading dots', () => {
+    expect(sanitizeSkillFilename('../../etc/passwd')).toBe('etc-passwd.md');
+    expect(sanitizeSkillFilename('..\\secret\\skill.md')).toBe('secret-skill.md');
+    expect(sanitizeSkillFilename('.hidden.md')).toBe('hidden.md');
+    expect(sanitizeSkillFilename('../../..')).toBeNull();
+  });
+});
+
+describe('saveSkillToFolder', () => {
+  it('saves a new skill with frontmatter and updates skillsStorage immediately', async () => {
+    const { area, data } = fakeChromeStorage();
+    vi.stubGlobal('chrome', { storage: { local: area } });
+
+    const dir: MockDir = {
+      kind: 'directory',
+      name: 'my-skills',
+      entries: [{ kind: 'file', name: 'existing.md', content: 'Existing body' }],
+      queryPermission: vi.fn(async () => 'granted' as PermissionState),
+    };
+    const handle = makeDirHandle(dir);
+
+    const result = await saveSkillToFolder(
+      {
+        name: 'GitHub Triage',
+        description: 'Triage incoming issues',
+        content: '1. Check labels\n2. Assign owner',
+      },
+      handle,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.path).toBe('github-triage.md');
+    expect(result.folderName).toBe('my-skills');
+    expect(result.skill.name).toBe('GitHub Triage');
+    expect(result.skill.description).toBe('Triage incoming issues');
+    expect(result.skill.content).toBe('1. Check labels\n2. Assign owner');
+
+    const written = dir.entries.find((e): e is MockFile => e.kind === 'file' && e.name === 'github-triage.md');
+    expect(written?.content).toContain('name: "GitHub Triage"');
+    expect(written?.content).toContain('description: "Triage incoming issues"');
+    expect(written?.content).toContain('1. Check labels\n2. Assign owner');
+
+    const stored = data[SKILLS_STORAGE_KEY] as { folderName: string; skills: Array<{ relativePath: string }> };
+    expect(stored.folderName).toBe('my-skills');
+    expect(stored.skills.map(s => s.relativePath)).toEqual(['existing.md', 'github-triage.md']);
+  });
+
+  it('updates an existing skill in place without duplicating entries', async () => {
+    const { area, data } = fakeChromeStorage();
+    vi.stubGlobal('chrome', { storage: { local: area } });
+
+    const dir: MockDir = {
+      kind: 'directory',
+      name: 'my-skills',
+      entries: [{ kind: 'file', name: 'deploy.md', content: 'Old instructions' }],
+      queryPermission: vi.fn(async () => 'granted' as PermissionState),
+    };
+    const handle = makeDirHandle(dir);
+
+    const result = await saveSkillToFolder(
+      {
+        name: 'Deploy',
+        filename: 'deploy.md',
+        content: 'New instructions',
+      },
+      handle,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.path).toBe('deploy.md');
+    expect(result.skill.content).toBe('New instructions');
+
+    const stored = data[SKILLS_STORAGE_KEY] as { skills: Array<{ relativePath: string; content: string }> };
+    expect(stored.skills).toHaveLength(1);
+    expect(stored.skills[0].content).toBe('New instructions');
+  });
+
+  it('returns no_folder when no skills folder is configured', async () => {
+    const result = await saveSkillToFolder({ name: 'Test', content: 'Body' });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe('no_folder');
+    expect(result.message).toMatch(/Settings/i);
+  });
+
+  it('returns permission_denied when readwrite permission is not granted', async () => {
+    const handle = makeDirHandle({
+      kind: 'directory',
+      name: 'readonly-skills',
+      entries: [],
+      queryPermission: vi.fn(async () => 'prompt' as PermissionState),
+    });
+
+    const result = await saveSkillToFolder({ name: 'Test', content: 'Body' }, handle);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe('permission_denied');
+    expect(result.message).toMatch(/write permission/i);
+  });
+
+  it('returns invalid_input for empty name, empty content, oversized content, or invalid filename', async () => {
+    const handle = makeDirHandle({
+      kind: 'directory',
+      name: 'my-skills',
+      entries: [],
+      queryPermission: vi.fn(async () => 'granted' as PermissionState),
+    });
+
+    const emptyName = await saveSkillToFolder({ name: '   ', content: 'Body' }, handle);
+    expect(emptyName).toMatchObject({ ok: false, code: 'invalid_input' });
+
+    const emptyContent = await saveSkillToFolder({ name: 'Test', content: '  ' }, handle);
+    expect(emptyContent).toMatchObject({ ok: false, code: 'invalid_input' });
+
+    const tooLong = await saveSkillToFolder({ name: 'Test', content: 'a'.repeat(SKILL_CONTENT_MAX + 1) }, handle);
+    expect(tooLong).toMatchObject({ ok: false, code: 'invalid_input' });
+
+    const badFilename = await saveSkillToFolder({ name: 'Test', filename: '../../..', content: 'Body' }, handle);
+    expect(badFilename).toMatchObject({ ok: false, code: 'invalid_input' });
+  });
+
+  it('sanitizes path traversal in filename before writing', async () => {
+    const dir: MockDir = {
+      kind: 'directory',
+      name: 'my-skills',
+      entries: [],
+      queryPermission: vi.fn(async () => 'granted' as PermissionState),
+    };
+    const handle = makeDirHandle(dir);
+
+    const result = await saveSkillToFolder(
+      { name: 'Safe Skill', filename: '../nested/evil.md', content: 'Safe body' },
+      handle,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.path).toBe('nested-evil.md');
+    expect(result.path).not.toContain('/');
+    expect(result.path).not.toContain('..');
+  });
+
+  it('returns write_failed when writing to the directory handle throws', async () => {
+    const handle = {
+      kind: 'directory',
+      name: 'broken',
+      queryPermission: vi.fn(async () => 'granted' as PermissionState),
+      getFileHandle: vi.fn(async () => {
+        throw new Error('Disk full');
+      }),
+    } as unknown as FileSystemDirectoryHandle;
+
+    const result = await saveSkillToFolder({ name: 'Test', content: 'Body' }, handle);
+    expect(result).toEqual({ ok: false, code: 'write_failed', message: 'Disk full' });
+  });
+
+  it('round-trips quotes and colons in skill name and description', async () => {
+    const dir: MockDir = {
+      kind: 'directory',
+      name: 'my-skills',
+      entries: [],
+      queryPermission: vi.fn(async () => 'granted' as PermissionState),
+    };
+    const handle = makeDirHandle(dir);
+
+    const result = await saveSkillToFolder(
+      {
+        name: 'Review: "PRs"',
+        description: 'Check "lint": pass',
+        content: 'Run checks.',
+      },
+      handle,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.skill.name).toBe('Review: "PRs"');
+    expect(result.skill.description).toBe('Check "lint": pass');
   });
 });
