@@ -165,9 +165,7 @@ export function GeneralSection() {
             {settings.backgroundColor ? (
               <>
                 <span className="font-mono text-xs text-nb-muted">{settings.backgroundColor}</span>
-                <Button
-                  variant="ghost"
-                  onClick={() => void settingsStorage.set(s => ({ ...s, backgroundColor: '' }))}>
+                <Button variant="ghost" onClick={() => void settingsStorage.set(s => ({ ...s, backgroundColor: '' }))}>
                   {t('appearance.bgReset')}
                 </Button>
               </>

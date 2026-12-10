@@ -274,7 +274,9 @@ export async function resolveRecord(
     throw error;
   }
   const baseDescription = describeTarget(ctx, record);
-  const description = point ? `${baseDescription} at (${Math.round(point.x)}, ${Math.round(point.y)})` : baseDescription;
+  const description = point
+    ? `${baseDescription} at (${Math.round(point.x)}, ${Math.round(point.y)})`
+    : baseDescription;
   return { record, frame, frames, objectId, description, via, ...(point ? { point } : {}) };
 }
 

@@ -52,8 +52,8 @@ body {
 /* Optional user font overrides from Settings → Appearance. */
 :root[data-nb-font='sans'] body,
 :root[data-nb-font='sans'] .font-serif {
-  font-family: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-    'Noto Color Emoji';
+  font-family:
+    ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
 :root[data-nb-font='serif'] body,

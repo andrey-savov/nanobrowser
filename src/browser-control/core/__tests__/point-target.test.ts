@@ -51,7 +51,12 @@ function createMockEnv(opts: MockPageOptions = {}) {
       case 'Page.getLayoutMetrics':
         return {
           cssLayoutViewport: { ...viewport, ...scrollOffset },
-          cssVisualViewport: { ...scrollOffset, clientWidth: viewport.clientWidth, clientHeight: viewport.clientHeight, scale: 1 },
+          cssVisualViewport: {
+            ...scrollOffset,
+            clientWidth: viewport.clientWidth,
+            clientHeight: viewport.clientHeight,
+            scale: 1,
+          },
         };
       case 'DOM.getNodeForLocation':
         if (!hitNode) throw new Error('No node found at given location');
