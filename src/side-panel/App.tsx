@@ -28,6 +28,7 @@ import type { PanelCommand } from '@src/ui/protocol';
 import en from '@src/ui/locales/en.json';
 import { installTestHook } from './test-hook';
 import type { SavedShortcut } from '@src/store/shortcuts';
+import { DEFAULT_SKILLS_STATE, skillsStorage } from '@src/store/skills';
 import { useShortcuts } from '@src/ui/shortcuts';
 import { AutoNotice } from '@src/ui/auto-notice';
 import { HistoryIcon, LogoMark, NewChatIcon, SettingsIcon } from '@src/ui/icons';
@@ -86,6 +87,7 @@ export function App() {
   const [draftPair, setDraftPair] = useState<LivePair | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const shortcuts = useShortcuts();
+  const skillsState = useStorage(skillsStorage, DEFAULT_SKILLS_STATE);
   const [autoNotice, setAutoNotice] = useState(false);
   /** A message held back because it looks like a card number. */
   const [held, setHeld] = useState<string | null>(null);
@@ -345,6 +347,7 @@ export function App() {
 
   const onLaunch = (item: LauncherItem) => {
     if (item.kind === 'shortcut') runShortcut(item.shortcut);
+    else if (item.kind === 'skill') sendMessage(`Use the "${item.skill.name}" skill.`);
     else sendMessage(`/${item.command}`);
   };
 
@@ -564,6 +567,7 @@ export function App() {
         onDraftUsed={() => setDraft('')}
         onSend={sendMessage}
         shortcuts={shortcuts}
+        skills={skillsState.skills}
         onLaunch={onLaunch}
         files={files}
         quotes={quotes}

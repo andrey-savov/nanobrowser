@@ -369,6 +369,7 @@
   "launcher.new": "開始新對話",
   "launcher.compact": "立即壓縮此對話",
   "launcher.none": "沒有符合的捷徑",
+  "launcher.skill": "技能",
   "agent.instructions": "自訂指示",
   "agent.instructionsHint": "代理程式在每個對話中都應知道的內容，例如「我的公司是 Acme GmbH。回答要簡短。」只有你可以變更；代理程式不能。",
   "agent.instructionsCount": "{count} / {max} 個字元",

@@ -369,6 +369,7 @@
   "launcher.new": "Start a new chat",
   "launcher.compact": "Compact this conversation now",
   "launcher.none": "No matching shortcut",
+  "launcher.skill": "Skill",
   "agent.instructions": "Custom instructions",
   "agent.instructionsHint": "What the agent should know in every conversation, for example \"My company is Acme GmbH. Answer briefly.\" Only you can change this; the agent cannot.",
   "agent.instructionsCount": "{count} / {max} characters",

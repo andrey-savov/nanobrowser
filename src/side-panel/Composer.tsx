@@ -8,6 +8,7 @@ import { Recorder, toWav } from '@src/ui/voice';
 import { t } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
 import type { SavedShortcut } from '@src/store/shortcuts';
+import type { SkillEntry } from '@src/store/skills';
 import { MAX_FILES } from '@src/store/attachments';
 import { TabPicker } from './TabBar';
 import { NoticeCard } from './NoticeCard';
@@ -68,19 +69,36 @@ export function AttachmentChips({ files, onRemove }: { files: PendingFile[]; onR
 }
 
 export type LauncherItem =
-  { kind: 'shortcut'; shortcut: SavedShortcut } | { kind: 'command'; command: 'new' | 'compact' };
+  | { kind: 'shortcut'; shortcut: SavedShortcut }
+  | { kind: 'skill'; skill: SkillEntry }
+  | { kind: 'command'; command: 'new' | 'compact' };
 
-/** What `/query` offers: pinned shortcuts, the others, then `/new` and `/compact`. */
-export function launcherItems(query: string, shortcuts: SavedShortcut[]): LauncherItem[] {
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** Derives a slash-command slug from a skill's name, falling back to its id without `.md`. */
+export function skillSlashName(skill: SkillEntry): string {
+  return slugify(skill.name) || slugify(skill.id.replace(/\.md$/i, '')) || 'skill';
+}
+
+/** What `/query` offers: pinned shortcuts, the others, loaded skills, then `/new` and `/compact`. */
+export function launcherItems(query: string, shortcuts: SavedShortcut[], skills: SkillEntry[] = []): LauncherItem[] {
   const q = query.toLowerCase();
-  const match = (name: string, description = '') => name.includes(q) || description.toLowerCase().includes(q);
+  const match = (name: string, description = '') =>
+    name.toLowerCase().includes(q) || description.toLowerCase().includes(q);
   const found = [
     ...shortcuts.filter(s => s.pinned && match(s.name, s.description)),
     ...shortcuts.filter(s => !s.pinned && match(s.name, s.description)),
   ];
+  const foundSkills = skills.filter(s => skillSlashName(s).includes(q) || match(s.name, s.description));
   const commands = (['new', 'compact'] as const).filter(c => c.startsWith(q));
   return [
     ...found.map((shortcut): LauncherItem => ({ kind: 'shortcut', shortcut })),
+    ...foundSkills.map((skill): LauncherItem => ({ kind: 'skill', skill })),
     ...commands.map((command): LauncherItem => ({ kind: 'command', command })),
   ];
 }
@@ -106,7 +124,13 @@ function Launcher({
         // The input keeps focus and handles the keys (aria-activedescendant); a click picks too.
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events
         <li
-          key={item.kind === 'shortcut' ? item.shortcut.id : item.command}
+          key={
+            item.kind === 'shortcut'
+              ? item.shortcut.id
+              : item.kind === 'skill'
+                ? `skill:${item.skill.id}`
+                : item.command
+          }
           id={`nb-launcher-${i}`}
           role="option"
           aria-selected={i === selected}
@@ -118,6 +142,14 @@ function Launcher({
               <span className="font-mono font-medium text-nb-link">/{item.shortcut.name}</span>
               {item.shortcut.pinned ? <StarIcon filled size={12} className="self-center text-amber-500" /> : null}
               <span className="truncate text-nb-muted">{item.shortcut.description || item.shortcut.text}</span>
+            </>
+          ) : item.kind === 'skill' ? (
+            <>
+              <span className="font-mono font-medium text-nb-link">/{skillSlashName(item.skill)}</span>
+              <span className="shrink-0 rounded bg-nb-surface px-1.5 py-0.5 text-[10px] font-medium text-nb-muted">
+                {t('launcher.skill')}
+              </span>
+              <span className="truncate text-nb-muted">{item.skill.description || item.skill.name}</span>
             </>
           ) : (
             <>
@@ -178,6 +210,7 @@ export function Composer({
   quotes = [],
   onRemoveQuote,
   shortcuts = [],
+  skills = [],
   onLaunch,
   noModel = false,
 }: {
@@ -219,7 +252,9 @@ export function Composer({
   onRemoveQuote?: (index: number) => void;
   /** The user's shortcuts, for the `/` launcher. */
   shortcuts?: SavedShortcut[];
-  /** A shortcut or a command picked in the launcher. */
+  /** Loaded skills from the user's Skills folder, for the `/` launcher. */
+  skills?: SkillEntry[];
+  /** A shortcut, skill, or command picked in the launcher. */
   onLaunch?: (item: LauncherItem) => void;
   /** No model is set up: nothing can be typed, attached or recorded until one is. */
   noModel?: boolean;
@@ -395,8 +430,8 @@ export function Composer({
   };
 
   const at = onShareTab ? /(?:^|\s)@([^\s@]*)$/.exec(text) : null;
-  const slash = onLaunch && !launcherClosed ? /^\/([a-z0-9-]*)$/i.exec(text) : null;
-  const items = slash ? launcherItems(slash[1], shortcuts) : [];
+  const slash = onLaunch && !launcherClosed ? /^\/([a-z0-9_-]*)$/i.exec(text) : null;
+  const items = slash ? launcherItems(slash[1], shortcuts, skills) : [];
   const pick = (item: LauncherItem) => {
     setText('');
     setSelected(0);
