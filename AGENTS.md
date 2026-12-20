@@ -12,8 +12,8 @@ This repository is the next version of Nanobrowser, an AI web automation Chrome 
 ## Scope
 
 - **Built and maintained:** the browser control layer, a simple Chrome extension for testing it by hand (the test panel), fixture pages, unit tests, and the automated checks.
-- **Built and maintained:** the extension. Its first release has a side panel per tab, one agent loop, model providers through the Vercel AI SDK, the permission modes, shortcuts, attachments (images and text), upload into pages, saved files, voice input through OpenAI's or Gemini's voice model, three UI languages (English, Simplified Chinese, Traditional Chinese), a glowing border on the pages the agent works on (with a switch in Settings), anonymous analytics (a daily count of users and usage counts, both on until the user turns them off) with no identifier, and a card that asks a user who uses it often to rate it in the store.
-- **Not in the first release:** for example skills the model loads, site notes, saved memory, the in-page Stop pill, PDF and Office parsing, the text tool-call parser, scheduled tasks. Do not add any of these unless asked.
+- **Built and maintained:** the extension. Its first release has a side panel per tab, one agent loop, model providers through the Vercel AI SDK, the permission modes, shortcuts, attachments (images and text), upload into pages, saved files, skills from a local folder (see Skills, below), voice input through OpenAI's or Gemini's voice model, three UI languages (English, Simplified Chinese, Traditional Chinese), a glowing border on the pages the agent works on (with a switch in Settings), anonymous analytics (a daily count of users and usage counts, both on until the user turns them off) with no identifier, and a card that asks a user who uses it often to rate it in the store.
+- **Not in the first release:** for example site notes, saved memory, the in-page Stop pill, PDF and Office parsing, the text tool-call parser, scheduled tasks. Do not add any of these unless asked.
 - **Not in scope:** an MCP bridge, browsers other than Chrome and Edge, a planner and navigator design, several cooperating agents.
 
 ## Fixed design constraints
@@ -58,6 +58,17 @@ For the agent and the extension:
 - **The conversation is compacted automatically before the context window fills**, and every message the user sent is kept in full.
 - **Conversations cannot be imported** in the first release.
 
+### Skills
+
+A skill is a Markdown file of instructions the user keeps in a local folder. The rules:
+
+- **The user owns the folder.** It is chosen in Settings → Memory through the File System Access API; the directory handle is kept in IndexedDB and the parsed skills are cached in `chrome.storage.local` (`nb.skills`) so the worker can read them without the settings page open. Nothing is uploaded; skills leave the browser only as part of the prompt sent to the user's model provider.
+- **What is loaded.** `*.md` at the folder's root and `SKILL.md` one or two folders down, hidden entries skipped, with optional YAML front matter (`name`, `description`). Loading is bounded: at most 20 skills, 4,000 characters each and 24,000 in all; anything left out sets `truncated` and the settings page says so.
+- **How the agent sees them.** Every loaded skill goes into the system prompt inside a `<skills>` block, with any closing tag in the text defused. Skills are treated as the user's own instructions, so only the user's folder or a `save_skill` call can add one; page content keeps its page-content boundaries and is never loaded as a skill.
+- **`save_skill`** is an agent tool, offered to every model like the other agent tools. It writes one `.md` file, with a name sanitized to a single path segment, into the root of the configured folder and syncs the folder again. It fails with a typed error (`no_folder`, `permission_denied`, `invalid_input`, `write_failed`) and never asks for folder permission on its own; the user grants write access in Settings.
+- **Slash commands.** The side panel's `/` launcher lists the loaded skills after the shortcuts; picking one sends a message asking the agent to use that skill. A skill is never run outside a conversation the user started.
+- The code is in `src/store/skills.ts` (folder, scan, save), `src/agent/save-skill.ts` (the tool), `src/agent/prompt.ts` (the `<skills>` block), `src/options/SkillsCard.tsx` and `src/side-panel/Composer.tsx`.
+
 ## Structure
 
 - `entrypoints/` - Thin WXT entrypoints: background, the product's side panel (`sidepanel/`), options (the settings page), `welcome/` (the first-run page), `permission/` (the microphone page), `offscreen/` (blob URLs for saved files), and the layer's test panel (`testpanel/`, developer-only, opened with the `open-test-panel` command)
@@ -78,7 +89,7 @@ The extension:
 
 - `src/agent/` - Loop, hooks, agent tools, prompts, context management, run records
 - `src/llm/` - Providers, model profiles, usage, retries, overflow detection
-- `src/store/` - IndexedDB schema and stores, settings, keys
+- `src/store/` - IndexedDB schema and stores, settings, keys, the skills folder
 - `src/extension/` - Wiring in the worker: RunManager, PromptBroker, permissions, TabScope, downloads, notifications
 - `src/ui/` - Shared components, theme, the i18n runtime and the catalogues (`locales/`: English, Simplified and Traditional Chinese)
 - `src/side-panel/` - The chat UI
