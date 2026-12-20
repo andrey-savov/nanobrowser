@@ -205,6 +205,17 @@ export class AgentLoop {
     this.#toolNames = new Set(options.tools.map(t => t.name));
   }
 
+  /**
+   * Adds tools to the run from the next request on, for a permission the user gave mid-run (DevTools after the
+   * request card). The prompt prefix changes once; tools already in the list are not added twice.
+   */
+  addTools(tools: AgentTool[]): void {
+    const fresh = tools.filter(t => !this.#toolNames.has(t.name));
+    if (!fresh.length) return;
+    this.options.tools = [...this.options.tools, ...fresh];
+    for (const t of fresh) this.#toolNames.add(t.name);
+  }
+
   get turns(): number {
     return this.#turns;
   }

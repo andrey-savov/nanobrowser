@@ -1,10 +1,12 @@
 // The agent's tools: the layer's catalogue as it is, plus the agent's own. One list for every model; `screenshot` is
-// offered to vision models only, and page script, devtools and uploads from a path are not in the list at all.
+// offered to vision models only, page script and devtools only after the user allowed them, and uploads from a path
+// are not in the list at all.
 import { argsJsonSchema, isReadOnly, TOOL_SPECS } from '@src/browser-control';
 import type { ToolDefinition } from '@src/llm';
 import { READ_ATTACHMENT_TOOL } from './attachments';
 import { SAVE_FILE_TOOL } from './save-file';
 import { SAVE_SKILL_TOOL } from './save-skill';
+import { REQUEST_DEVTOOLS_TOOL } from './request-devtools';
 
 export type ToolKind = 'read' | 'wait' | 'mutate' | 'control' | 'state';
 
@@ -18,7 +20,7 @@ export interface AgentTool extends ToolDefinition {
   required?: boolean;
 }
 
-/** Tools of the layer the agent never gets: page script, devtools, coordinates and selectors. */
+/** Tools of the layer the agent gets only once the user allowed them: page script and devtools. */
 const NOT_OFFERED = new Set(['eval', 'devtools']);
 
 const GROUPS: Record<string, AgentTool['group']> = {
@@ -37,6 +39,8 @@ const GROUPS: Record<string, AgentTool['group']> = {
   hover: 'acting',
   scroll: 'acting',
   tabs: 'acting',
+  eval: 'acting',
+  devtools: 'acting',
   ask_user: 'working',
   upload: 'files',
 };
@@ -98,8 +102,11 @@ export const DONE_TOOL: AgentTool = {
 };
 
 /** Every tool the agent can have, before switches and capabilities. */
-export function allTools(agentTools: AgentTool[] = []): AgentTool[] {
-  const layer = TOOL_SPECS.filter(spec => spec.available && !NOT_OFFERED.has(spec.name) && GROUPS[spec.name]).map(
+export function allTools(agentTools: AgentTool[] = [], options?: { devtools?: boolean }): AgentTool[] {
+  const allowDevtools = options?.devtools === true;
+  const layer = TOOL_SPECS.filter(
+    spec => spec.available && (allowDevtools || !NOT_OFFERED.has(spec.name)) && GROUPS[spec.name],
+  ).map(
     spec =>
       ({
         name: spec.name,
@@ -123,11 +130,21 @@ export function allTools(agentTools: AgentTool[] = []): AgentTool[] {
 export function toolsForRun(options: {
   disabled?: readonly string[];
   vision: boolean;
+  /** `eval` and `devtools` are in the list: the user allowed them, in Settings or for this conversation. */
+  devtools?: boolean;
+  /** Without `devtools`, offer `request_devtools` so the agent can ask the user for them. */
+  offerDevtoolsRequest?: boolean;
   agentTools?: AgentTool[];
 }): AgentTool[] {
-  return allTools(options.agentTools).filter(
+  const request = options.offerDevtoolsRequest && !options.devtools ? [REQUEST_DEVTOOLS_TOOL] : [];
+  return allTools([...request, ...(options.agentTools ?? [])], { devtools: options.devtools }).filter(
     t => (t.required || !options.disabled?.includes(t.name)) && (t.name !== 'screenshot' || options.vision),
   );
+}
+
+/** The layer's `eval` and `devtools` tools as the agent gets them, for a run in which the user just allowed them. */
+export function devtoolsLayerTools(): AgentTool[] {
+  return allTools([], { devtools: true }).filter(t => NOT_OFFERED.has(t.name));
 }
 
 /** The kind of a call, for the execution policy. `tabs select` is ordered as a mutation. */
@@ -136,6 +153,7 @@ export function kindOf(tool: string, args: Record<string, unknown>): ToolKind {
   if (tool === 'wait') return 'wait';
   if (tool === 'save_file') return 'state';
   if (tool === 'save_skill') return 'mutate';
+  if (tool === 'request_devtools') return 'state';
   if (tool === 'read_attachment') return 'read';
   if (tool === 'tabs') return args.action === 'list' ? 'read' : 'mutate';
   const spec = TOOL_SPECS.find(s => s.name === tool);

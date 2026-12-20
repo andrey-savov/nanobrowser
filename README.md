@@ -1,188 +1,77 @@
-<h1 align="center">
-    <img src="https://github.com/user-attachments/assets/294f9cdc-38ba-4cdc-beff-82fe78c9a023" width="100%" alt="Nanobrowser" /><br>
-</h1>
+# Nanobrowser (Power-User Fork)
 
-<div align="center">
+A privacy-first, power-user Chrome/Edge AI browser agent built for direct page modification, vision-guided coordinate clicking, cloud-synced local skills, and prompt-cache efficiency—with zero in-app nudges or telemetry in local builds.
 
-[![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/nanobrowser)
-[![Twitter](https://img.shields.io/badge/Twitter-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/nanobrowser_ai)
-[![Discord](https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/Be9BQ6KPdm)
-[![DeepWiki][deepwiki-badge]](https://deepwiki.com/nanobrowser/nanobrowser)
-[![Sponsor](https://img.shields.io/badge/Sponsor-ff69b4?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/alexchenzl)
+## Core Capabilities
 
-</div>
+- **Chrome DevTools & External MCP Integration**:
+  - **Built-in DevTools (`eval` & `devtools` CDP)**: Opt-in toggle under **Settings → Permissions** that exposes `Runtime.evaluate` and raw Chrome DevTools Protocol (`devtools`) commands to the agent so it can inspect and modify DOM, CSS, and page state directly on the active tab.
+  - **External MCP Servers (Streamable HTTP)**: Connect any Streamable HTTP JSON-RPC 2.0 MCP server (such as a local `chrome-devtools-mcp` bridge) under **Settings → Permissions**. Supports one-click tool discovery (`initialize` + `tools/list`), enable/disable per server, and automatic `mcp__<server>__<tool>` registration in the agent loop.
+- **Vision Coordinate Clicking (`{x, y}`)**:
+  - Full coordinate-based clicking gated by the `vision` browser-control capability (enabled by default in agent sessions).
+  - Uses CDP `DOM.getNodeForLocation` hit-testing before dispatching `Input.dispatchMouseEvent` at the exact requested `{x, y}` viewport coordinates, preserving all safety gates (secret fields, payment/grant handovers, and sensitive-action confirmations).
+- **Local Skills Folder (OneDrive / Google Drive Compatible)**:
+  - Pick any local folder under **Settings → Memory → Skills Folder** via the File System Access API (`showDirectoryPicker`), including cloud-synced folders like OneDrive or Google Drive.
+  - Scans root `*.md` and nested `*/SKILL.md` files (with optional YAML frontmatter for `name` and `description`), persists the directory handle in IndexedDB, caches synced skills in `chrome.storage.local` for the background service worker, and injects their manifests into every session's system prompt inside `<skills>...</skills>`.
+- **Prompt-Cache-Friendly LLM Architecture (including AWS Bedrock)**:
+  - Static system prompt (including skills), static tool schemas, and an ephemeral per-turn page-state tail keep the prompt prefix byte-for-byte stable across turns.
+  - **AWS Bedrock**: Automatically attaches `cachePoint: { type: 'default' }` checkpoints to the system prompt and the penultimate conversation message on Bedrock Converse requests, with seamless fallback for Bedrock models that do not support `cachePoint`.
+  - **Anthropic**: Enables `cacheControl: { type: 'ephemeral' }` on every request.
+  - **OpenAI & Google Gemini**: Benefits from automatic implicit prefix caching.
+- **Configurable Appearance**:
+  - Customize the **Font** (`System default`, `Sans-serif`, `Serif`, `Monospace`) and **Background color** (any `#rrggbb` hex with one-click reset) under **Settings → General → Appearance**, applied before first paint across the side panel and settings.
+- **Zero In-App Nudges & Local-First Privacy**:
+  - Removed rating prompts (`RatingCard`) and "What's new" release banners (`WhatsNewCard`).
+  - Local builds compile with PostHog telemetry disabled. API keys stay in `chrome.storage.local` and are sent only to your configured provider.
 
-<!-- The DeepWiki mark is inlined in the badge: deepwiki.com refuses requests that do not come from a browser. -->
-
-[deepwiki-badge]: https://img.shields.io/badge/DeepWiki-1E293B?style=for-the-badge&logo=data%3Aimage%2Fpng%3Bbase64%2CiVBORw0KGgoAAAANSUhEUgAAAC8AAAAvCAMAAABE%2BWOeAAAAY1BMVEX%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2BDm4mgAAAAIXRSTlMA%2FwAAL%2BkAAGbYIwAA0xpL8fgUwceTXOO2qqCKggVxOgugMgR1AAABkElEQVR42uWW2ZasIAxF5ahgyeiEs9b%2Ff2XrtRzK6xKfu%2FOIGyTJSYLn7UY5wL3H5sNmlYZ4Rguo2hBiGgHqpinSdqJnC7veuYNjkGSzPAK7xVmQJeRgSaX8u6vHJTmZTO8CE4Rn%2FhXTX8OLB3w4sjWREOdsXPCkwJIZrnNSB9%2BiuuITDS4Y4npOZNlSOPhJeKMKivVDqdmudJpW5Mq%2BNJLpXYW%2B6hLisrDo6S7%2BtDHbTbKiLq92WHwVV76sTiUGvNsLPjo67cGLJu9elnE6%2F7Bx8VNq3kXHP2v%2B%2Fxo%2F8%2FOpWwyon7l5j%2B2ZR%2BXkGfSItRBT6eAFgipJ6njRCgaHv1CFWdpJOsUT2tzygN3i8Rq0rcxd%2FAXT0qkHksUfVdO%2BMG75DD270zORg43kKkNTqIM8r%2Fhu9hqRXPrdeKywK776dxyFmtpwaSl31KPRWLPSW%2BBBPxG7DOnf6p8X82g4FV9p2f10VI05dpoUrunLx3zTYfBkZvOPVqR2DNO9ZtI2Md0bjx8QFL3%2F5DFwcMN58R%2BkZhV56KabXwAAAABJRU5ErkJggg%3D%3D
-
-## 🌐 Nanobrowser
-
-Nanobrowser is an open-source AI agent that works in your own browser. Tell it a task in the side panel; it reads the pages, clicks, types and moves between tabs to get it done, and it asks you before it submits, sends, deletes or uploads anything.
-
-⬇️ Get [Nanobrowser from the Chrome Web Store](https://chromewebstore.google.com/detail/nanobrowser/imbddededgmcgfhfpcjmijokokekbkal) for free
-
-👏 Join the community on [Discord](https://discord.gg/NN3ABHggMK) | [X](https://x.com/nanobrowser_ai)
-
-❤️ Support the project by [sponsoring us](https://github.com/sponsors/alexchenzl). Every contribution helps keep Nanobrowser free and open source.
-
-## ✨ Fork Enhancements
-
-This fork (`andrey-savov/nanobrowser`) adds the following features and improvements on top of upstream:
-
-- **Vision coordinate clicking (`{x, y}`)**: Full coordinate-based clicking gated by the `vision` browser-control capability (enabled in agent sessions). Uses CDP `DOM.getNodeForLocation` hit-testing so all safety gates (secret fields, payment/grant handovers, and sensitive-action confirmations) still apply, while dispatching clicks at the exact requested `{x, y}` viewport coordinates.
-- **Local Skills Folder picker & sync**: Choose any local folder (including cloud-synced folders like OneDrive or Google Drive) in **Settings → Memory → Skills Folder** via the File System Access API. Scans `*.md` and `*/SKILL.md` files (with optional YAML frontmatter for `name` and `description`), persists the directory handle in IndexedDB, caches synced skills for the background service worker, and automatically injects their manifests into every session's system prompt inside `<skills>...</skills>`.
-- **AWS Bedrock prompt caching**: Automatically attaches Bedrock `cachePoint` checkpoints to the system prompt and the penultimate conversation message on Bedrock requests so both the static prefix (instructions, skills, tools) and multi-turn history stay cached, with seamless fallback for Bedrock models that do not support `cachePoint`.
-- **No in-app nudges**: Removed the side-panel rating prompt (`RatingCard`) and "What's new" release banner (`WhatsNewCard`).
-- **Configurable font & background color**: Customize the typeface (`System default`, `Sans-serif`, `Serif`, `Monospace`) and canvas/panel background color (with one-click reset) under **Settings → General → Appearance**, applied before first paint across the side panel and settings.
-
-## 🔥 Why Nanobrowser?
-
-- **Free.** No subscription and no hidden costs. Use your own API key or a local model, and pay only for what you use.
-- **Private.** Everything runs in your browser. Your keys stay in the browser and go only to their own provider. Pages go only to the model you choose. A daily count of users and usage counts are sent without an ID and never include your pages or sites; see [PRIVACY.md](PRIVACY.md).
-- **Flexible LLM.** Choose from many cloud providers, or run a model on your own computer, and switch whenever you like. No lock-in.
-- **Open source.** All the code is public, so you can see exactly how it works and change it to fit your needs.
-
-## 📊 Key Features
-
-- **Chat in the side panel**: say what you need in plain words. The agent reads pages, clicks, types and moves between tabs to get it done.
-- **Several tasks at once**: each task works in its own tab group, so you can run a few side by side and keep browsing.
-- **You choose when it asks**: pick Ask or Auto mode, and set rules for each site (see below).
-- **Your choice of model**: cloud or local. Pick the model, and how hard it thinks, for each chat.
-- **Images and files**: attach images, text files or a screenshot of the current tab. The agent can also upload your files to a page.
-- **Save results**: the agent can save its work, like a CSV table or a Markdown report, to your Downloads folder. Chrome asks you the first time.
-- **Shortcuts**: save a prompt you use often and start it by typing `/`. You can give it a start page and a model.
-- **Voice input**: speak instead of typing, with OpenAI's or Gemini's voice model.
-- **Memory**: tell the agent what to keep in mind in every chat, like who you are or how you like your answers.
-- **Long tasks**: when a chat gets long, older steps are summed up automatically so the task can go on. Your own messages are always kept in full.
-- **Chat history**: go back to any chat, edit a message and run it again from there, or export the chat as Markdown.
-- **Your language and theme**: English, Simplified Chinese or Traditional Chinese, in light or dark.
-
-## 🌐 Browser Support
-
-- **Supported:** Chrome and Edge.
-- **Not supported:** Firefox, Safari, and other Chromium-based browsers (Opera, Arc, Brave and others). Nanobrowser may work in them, but they are not tested.
-
-## 🛡️ You decide what the agent may do
-
-| What the agent does | Ask mode (default) | Auto mode |
-| --- | --- | --- |
-| Read pages, click links, scroll, move between tabs | Goes ahead | Goes ahead |
-| Submit, send, delete or upload | Asks you first | Goes ahead |
-| Pay, enter a password or code, grant access | Hands the step to you | Hands the step to you |
-
-You can also set a site to **Allow** (go ahead in both modes), **Ask** (ask in both modes) or **Block** (the agent may not use it), in Settings → Permissions.
-
-> [!NOTE]
-> **You are always in charge.**
->
-> - The agent may not notice every step that needs you. When it does notice one, your settings always apply, and no AI model can change them.
-> - The agent reads text on a web page as information, never as orders. This helps against pages that try to trick it (prompt injection), but no protection is perfect.
-> - So use sites you trust, keep an eye on the agent, and press **Stop** at any time to take over.
-
-## 🤖 Models
+## Supported LLM Providers
 
 | Kind | Providers |
 | --- | --- |
 | Cloud | Anthropic, OpenAI, Google Gemini, AWS Bedrock, OpenRouter, xAI Grok, DeepSeek, Mistral, and any OpenAI-compatible endpoint |
-| Local | Ollama and LM Studio, and other servers (llama.cpp, vLLM and others) through the OpenAI-compatible provider |
+| Local | Ollama, LM Studio, llama.cpp, vLLM, and any local OpenAI-compatible server |
 
-- **A model must support tool calling.** Test models in Settings checks each model and marks the ones that cannot be used.
-- **Choose the model and the reasoning effort** in the panel, per conversation. Settings holds the defaults.
-- **Vision models** can also take screenshots of the page and read the images you attach.
-- **Local models** work best for simple, clear tasks. We currently recommend **Qwen3.8 27B**. Give them a context window of 16k tokens or more. Ollama needs `OLLAMA_ORIGINS` to allow the extension, and LM Studio needs CORS on; the provider card shows how when a request is refused.
-- **Voice input** uses OpenAI's or Gemini's voice model with your key from that provider.
+## Safety & Permission Model
 
-## 💡 Try these
+| Action | Ask mode (default) | Auto mode |
+| --- | --- | --- |
+| Read pages, click, scroll, move between tabs | Goes ahead | Goes ahead |
+| Submit, send, delete, upload | Asks you first | Goes ahead |
+| Pay, enter a password/OTP, grant access | Hands the step to you | Hands the step to you |
+| Built-in `eval` / `devtools` CDP & external MCP | Opt-in in Settings → Permissions | Opt-in in Settings → Permissions |
 
-> "Summarize this page in a few bullet points."
+Per-site rules (**Allow**, **Ask**, **Block**) can be configured under **Settings → Permissions**.
 
-> "Compare the three laptops I have open and put the prices and specs in a table."
+## Build & Install from Source
 
-> "Find a portable Bluetooth speaker on Amazon that is water-resistant, under $50, with at least 10 hours of battery."
-
-> "Extract the top 10 headlines from TechCrunch in the last 24 hours and save them as a CSV file."
-
-## 🚀 Quick Start
-
-1. **Install it** from the [Chrome Web Store](https://chromewebstore.google.com/detail/nanobrowser/imbddededgmcgfhfpcjmijokokekbkal): click `Add to Chrome` and confirm. In Edge, first allow extensions from other stores when Edge asks.
-
-2. **Set it up:** the welcome page opens and helps you connect a cloud provider or a local model. You can also do it later in Settings → Providers.
-
-3. **Use it:** click the Nanobrowser icon in the toolbar, or press `Alt+Shift+N`, to open the side panel on the current tab.
-
-## 🔧 Build from Source
-
-1. **Prerequisites:** [Node.js](https://nodejs.org/) 24 LTS and [pnpm](https://pnpm.io/installation) 10 (`corepack` switches to the pinned 10.34.7).
-
-2. **Clone and build:**
-
+1. **Prerequisites**: [Node.js](https://nodejs.org/) `>=24.22.1` and [pnpm](https://pnpm.io/installation) `^10.34.7`.
+2. **Clone and build**:
    ```bash
-   git clone https://github.com/nanobrowser/nanobrowser.git
+   git clone https://github.com/andrey-savov/nanobrowser.git
    cd nanobrowser
-   corepack enable # skip if pnpm 10 is already installed
    pnpm install
-   pnpm build      # builds the extension into dist/
+   pnpm build
    ```
+   This builds the unpacked MV3 Chrome/Edge extension into `dist/`.
+3. **Load in Chrome or Edge**:
+   - Open `chrome://extensions` (or `edge://extensions`).
+   - Enable **Developer mode** (top right).
+   - Click **Load unpacked** and select the `dist/` folder.
+4. **Configure**:
+   - Open **Settings → Providers** to add your LLM provider(s).
+   - Open **Settings → Permissions** to enable **Built-in Chrome DevTools** (`eval`/`devtools`) or add an **External MCP Server** URL.
+   - Open **Settings → Memory → Skills Folder** to connect a local or OneDrive/Google Drive skills folder.
+   - Open **Settings → General → Appearance** to customize theme, font, and background color.
 
-3. **Load it in Chrome or Edge:**
-   - Open `chrome://extensions` (in Edge, `edge://extensions`).
-   - Turn on `Developer mode` (top right).
-   - Click `Load unpacked` and choose the `dist` folder.
-
-Then set it up and use it as in the Quick Start. To update, pull the latest source, run `pnpm build` again, and click the reload icon on the Nanobrowser card in the extensions page.
-
-## 🛠️ Development
+## Development & Verification
 
 ```bash
-pnpm dev               # run in development mode, reloads on changes; load dist/ in Chrome
-pnpm zip               # make a release build as a zip file in dist-zip/
-pnpm type-check        # check types
-pnpm lint              # check code style and import rules
-pnpm test              # run the unit tests
-pnpm install-chrome    # install Chrome for Testing, used by the browser tests
-pnpm autorun scenarios # run the browser tests on local test pages, without a window
+pnpm type-check   # WXT typegen + TypeScript strict check
+pnpm lint         # ESLint with layer boundary rules
+pnpm test         # Vitest unit test suite
+pnpm build        # Production MV3 build into dist/
 ```
 
-**How it works.** The agent sits on top of a **browser control layer**. The layer looks at the page, acts on it, and reports what happened. It has no AI model in it, so the same input always gives the same result. This makes the agent more reliable:
+## Origin & History
 
-- **It clicks the right element.** Each element the agent sees gets an ID that is tied to that exact element. If the page changes, an old ID stops working instead of pointing at something else.
-- **It acts like a real user.** Clicks and typing are real browser input. Before acting, the layer checks that the element is visible, not moving, enabled, and not covered by something else.
-- **It tells the agent what really happened.** Each action is sent only once. The result says whether it went through, whether the page responded, and whether the page reached the expected state.
-
-The layer talks to the page only through Chrome's `chrome.debugger` API, and uses Puppeteer to keep track of frames on the page. For developers there is a test panel to try the layer by hand: bind a key to the `open-test-panel` command in `chrome://extensions/shortcuts`.
-
-[AGENTS.md](AGENTS.md) (also `CLAUDE.md`) explains the design rules, how the repository is laid out and how we work, for people and for AI coding assistants.
-
-## 🤝 Contributing
-
-Contributions of all kinds are welcome:
-
-- **Share prompts and use cases** on our [Discord server](https://discord.gg/NN3ABHggMK).
-- **Give feedback** on how Nanobrowser works for you, on [Discord](https://discord.gg/NN3ABHggMK) or in [GitHub Discussions](https://github.com/nanobrowser/nanobrowser/discussions).
-- **Contribute code**: read [CONTRIBUTING.md](CONTRIBUTING.md), then open a pull request for a bug fix or a feature. [CONTRIBUTING.md](CONTRIBUTING.md#what-a-pull-request-may-not-change) says which files a pull request may not change; ask for a change to one of them in an issue.
-
-## 🔒 Security
-
-If you find a security vulnerability, please **do not** disclose it in public issues, pull requests or discussions. Report it through a [GitHub Security Advisory](https://github.com/nanobrowser/nanobrowser/security/advisories/new), so it can be fixed before it is made public. See [SECURITY.md](SECURITY.md).
-
-## 💬 Community
-
-- [Discord](https://discord.gg/Be9BQ6KPdm): chat with the team and the community
-- [X](https://x.com/nanobrowser_ai): updates and announcements
-- [GitHub Discussions](https://github.com/nanobrowser/nanobrowser/discussions): ideas and questions
-
-## 👏 Acknowledgments
-
-Nanobrowser builds on other great open-source projects:
-
-- [Puppeteer](https://github.com/puppeteer/puppeteer)
-- [Vercel AI SDK](https://github.com/vercel/ai)
-- [WXT](https://wxt.dev)
-- [Browser Use](https://github.com/browser-use/browser-use)
-
-Thanks to their creators and contributors.
-
-## 📄 License
-
-Nanobrowser is licensed under the Apache License 2.0. See the [LICENSE](LICENSE) file for details.
+This repository is a fork of [nanobrowser/nanobrowser](https://github.com/nanobrowser/nanobrowser) (Apache-2.0), which provides the underlying MV3 side-panel chat UI, tab-group automation, CDP browser-control layer, multi-provider LLM client, context compaction, and voice input. All upstream Apache-2.0 licensing and attribution are preserved in [LICENSE](LICENSE).

@@ -9,6 +9,7 @@ import { handleDialog } from './dialog';
 import { askUser } from './ask';
 import { fillForm } from './fill';
 import { upload } from './upload';
+import { devtoolsTool, evalTool } from './devtools';
 
 /** Tool name to handler. Arguments arrive validated against the catalogue's schema. */
 export const TOOL_HANDLERS: Record<string, ToolHandler> = {
@@ -29,4 +30,6 @@ export const TOOL_HANDLERS: Record<string, ToolHandler> = {
   ask_user: (ctx, args) => askUser(ctx, args as never),
   fill_form: (ctx, args) => fillForm(ctx, args as never),
   upload: (ctx, args) => upload(ctx, args as never),
+  eval: (ctx, args) => evalTool(ctx, args as never),
+  devtools: (ctx, args) => devtoolsTool(ctx, args as never),
 };

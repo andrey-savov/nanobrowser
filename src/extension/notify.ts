@@ -14,6 +14,7 @@ const NEEDS: Record<string, (site: string) => string> = {
   'ask-input': () => 'Nanobrowser has a question for you.',
   'save-file': () => 'Nanobrowser asks before it saves a file.',
   confirm: () => 'Nanobrowser has a question for you.',
+  'devtools-request': () => 'Nanobrowser asks to use page script and DevTools in this chat.',
 };
 
 async function siteOfTab(tabId: number | undefined): Promise<string> {

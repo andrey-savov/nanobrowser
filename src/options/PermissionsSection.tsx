@@ -7,6 +7,7 @@ import { siteRulesStorage } from '@src/store/settings';
 import type { SiteRule, SiteRuleEntry } from '@src/store/settings';
 import { Button, Input, Notice, Select } from '@src/ui/components';
 import { BrowserFeaturesCard } from './BrowserFeaturesCard';
+import { DevToolsCard } from './DevToolsCard';
 import { MicrophoneCard } from './MicrophoneCard';
 import { SettingsCard } from './SettingsCard';
 import { useStorage } from '@src/ui/hooks';
@@ -56,6 +57,7 @@ export function PermissionsSection() {
       <h2 className="sr-only">{t('settings.nav.permissions')}</h2>
       <MicrophoneCard />
       <BrowserFeaturesCard />
+      <DevToolsCard />
       <SettingsCard title={t('perm.sites')} description={t('perm.sitesHint')} className="flex flex-col gap-8">
         <div className="flex flex-col gap-4">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">

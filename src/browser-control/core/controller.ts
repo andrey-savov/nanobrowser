@@ -56,9 +56,14 @@ export interface SessionConfig {
   /**
    * The hand-over policy, set by the host and absent from the protocol: a payment, an access grant, input into a secret
    * field and accepting a page's prompt dialog are refused with USER_STEP, and the `eval` and `devtools` capabilities
-   * are refused. The extension's agent sessions set it; the test panel does not.
+   * are refused unless `allowDevtools` is also set. The extension's agent sessions set it; the test panel does not.
    */
   handover?: boolean;
+  /**
+   * Permits `eval` and `devtools` capabilities even when `handover` is true. Set only when the user explicitly enables
+   * built-in Chrome DevTools tools in Settings.
+   */
+  allowDevtools?: boolean;
   /**
    * The host's policy for writes: for a classified submit or delete, the gate asks it in place of the fixed `sensitive`
    * rule. Set by the extension from the conversation's mode and the site rules.
@@ -464,13 +469,26 @@ export class Session {
   readonly config: Required<
     Omit<
       SessionConfig,
-      'capabilities' | 'urlPolicy' | 'confirm' | 'boundary' | 'handover' | 'decideWrite' | 'reveal' | 'onTabJoined'
+      | 'capabilities'
+      | 'urlPolicy'
+      | 'confirm'
+      | 'boundary'
+      | 'handover'
+      | 'allowDevtools'
+      | 'decideWrite'
+      | 'reveal'
+      | 'onTabJoined'
     >
   >;
   readonly hooks: Pick<SessionConfig, 'reveal' | 'onTabJoined'>;
   readonly decideWrite: SessionConfig['decideWrite'];
   /** Fixed when the session is made: a session never gains or loses its hand-over policy. */
   readonly handover: boolean;
+  /**
+   * Whether `eval` and `devtools` are permitted under `handover`. Set when the session is made, or turned on later by
+   * the host after the user allowed it for the conversation; it is never turned off again.
+   */
+  #allowDevtools: boolean;
   #boundary: DefuseOptions;
   #urlPolicy: UrlPolicy;
   #confirm: ConfirmPolicy;
@@ -485,6 +503,7 @@ export class Session {
     config: SessionConfig,
   ) {
     this.handover = config.handover ?? false;
+    this.#allowDevtools = config.allowDevtools ?? false;
     this.decideWrite = config.decideWrite;
     this.hooks = { reveal: config.reveal, onTabJoined: config.onTabJoined };
     this.capabilities = new Set(this.#allowed(config.capabilities ?? []));
@@ -530,9 +549,25 @@ export class Session {
     for (const c of this.#allowed(capabilities)) this.capabilities.add(c);
   }
 
-  /** A session with a hand-over policy never has page script or devtools. */
+  get allowDevtools(): boolean {
+    return this.#allowDevtools;
+  }
+
+  /**
+   * For the host: the user allowed page script and devtools for this session's conversation. Adds the `eval` and
+   * `devtools` capabilities from now on; there is no way back short of a new session.
+   */
+  enableDevtools(): void {
+    this.#allowDevtools = true;
+    this.capabilities.add('eval');
+    this.capabilities.add('devtools');
+  }
+
+  /** A session with a hand-over policy only has page script or devtools when explicitly enabled. */
   #allowed(capabilities: Capability[]): Capability[] {
-    return this.handover ? capabilities.filter(c => c !== 'eval' && c !== 'devtools') : capabilities;
+    return this.handover && !this.#allowDevtools
+      ? capabilities.filter(c => c !== 'eval' && c !== 'devtools')
+      : capabilities;
   }
 
   /** Refuses a tab whose page is on a blocked site. */
@@ -692,7 +727,7 @@ export class Session {
     let result: Result;
     try {
       if (!spec || !spec.available) throw new LayerError('INVALID_ARGUMENT', `Unknown tool ${tool}`);
-      if (this.handover && (spec.capability === 'eval' || spec.capability === 'devtools')) {
+      if (this.handover && !this.#allowDevtools && (spec.capability === 'eval' || spec.capability === 'devtools')) {
         throw new LayerError('CAPABILITY_DISABLED', `Tool ${tool} is not available in this session`);
       }
       if (spec.capability !== 'core' && !this.capabilities.has(spec.capability)) {

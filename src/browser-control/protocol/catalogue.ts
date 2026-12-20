@@ -4,6 +4,8 @@ import { z } from 'zod';
 import {
   AskUserArgsSchema,
   ClickArgsSchema,
+  DevtoolsArgsSchema,
+  EvalArgsSchema,
   FillFormArgsSchema,
   FindArgsSchema,
   HandleDialogArgsSchema,
@@ -177,6 +179,23 @@ export const TOOL_SPECS: ToolSpec[] = [
     args: AskUserArgsSchema,
     readOnly: false,
     capability: 'human',
+    available: true,
+  },
+  {
+    name: 'eval',
+    description:
+      'Evaluate a JavaScript expression in the page context via Chrome DevTools Protocol (Runtime.evaluate).',
+    args: EvalArgsSchema,
+    readOnly: false,
+    capability: 'eval',
+    available: true,
+  },
+  {
+    name: 'devtools',
+    description: 'Send a raw Chrome DevTools Protocol (CDP) command to the active tab.',
+    args: DevtoolsArgsSchema,
+    readOnly: false,
+    capability: 'devtools',
     available: true,
   },
 ];

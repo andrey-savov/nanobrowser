@@ -43,6 +43,8 @@ export interface Settings {
   analyticsStats: boolean;
   /** A glowing border on the pages a working run acts on. */
   pageBorder: boolean;
+  /** Built-in Chrome DevTools tools (`eval` and `devtools` CDP commands) for the agent. */
+  devtoolsTools: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -64,6 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
   analyticsPing: true,
   analyticsStats: true,
   pageBorder: true,
+  devtoolsTools: false,
 };
 
 /** Stored settings over the defaults, so a field added later has its default. */

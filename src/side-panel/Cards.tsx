@@ -245,6 +245,28 @@ function ConfirmCard({ prompt, answer }: { prompt: OpenPrompt; answer: (a: unkno
   );
 }
 
+/**
+ * The DevTools request card: the agent asks for page script (`eval`) and raw DevTools commands for the rest of the
+ * conversation. The reason is the agent's own words, shown as plain text; Allow is the only way they turn on.
+ */
+function DevtoolsRequestCard({ prompt, answer }: { prompt: OpenPrompt; answer: (a: unknown) => void }) {
+  const reason = plain(prompt.data.reason);
+  return (
+    <Frame title={t('card.devtools.title')} tone="write">
+      {reason ? <Line>{reason}</Line> : null}
+      <Line muted>{t('card.devtools.warning')}</Line>
+      <Buttons>
+        <button type="button" className={primary} onClick={() => answer('allow')}>
+          {t('card.devtools.allow')}
+        </button>
+        <button type="button" className={secondary} onClick={() => answer('deny')}>
+          {t('card.devtools.deny')}
+        </button>
+      </Buttons>
+    </Frame>
+  );
+}
+
 /** Saving a file needs these, and Open and Show in folder on the saved file need the second. */
 const SAVE_PERMISSIONS = ['downloads', 'downloads.open'] as const;
 
@@ -311,6 +333,8 @@ export function Cards({ prompts, answer }: { prompts: OpenPrompt[]; answer: (id:
             return <ConfirmCard key={p.id} prompt={p} answer={reply} />;
           case 'save-file':
             return <SaveFileCard key={p.id} prompt={p} answer={reply} />;
+          case 'devtools-request':
+            return <DevtoolsRequestCard key={p.id} prompt={p} answer={reply} />;
           default:
             return null;
         }

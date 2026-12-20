@@ -5,7 +5,9 @@ import type { LoopEnd } from '@src/agent/loop';
 import type { HostPort } from '@src/agent/ports';
 import type { Session, UserStepDetails } from '@src/browser-control';
 import { agentSystemPrompt } from '@src/agent/prompt';
-import { toolsForRun } from '@src/agent/tools';
+import { devtoolsLayerTools, toolsForRun } from '@src/agent/tools';
+import { requestDevtoolsReason } from '@src/agent/request-devtools';
+import type { AgentTool } from '@src/agent/tools';
 import { toDisplay } from '@src/agent/display';
 import {
   activeBranch,
@@ -64,6 +66,15 @@ import {
   saveSkillToFolder,
   skillsStorage,
 } from '@src/store/skills';
+import {
+  MCP_SERVERS_STORAGE_KEY,
+  callMcpTool,
+  mcpServersStorage,
+  mcpToolName,
+  sanitizeMcpSegment,
+} from '@src/store/mcp';
+import type { McpServerConfig } from '@src/store/mcp';
+import { grantDevtools, hasDevtoolsGrant, revokeDevtools } from '@src/store/devtools-grants';
 import { OLD_KEYS, UPGRADE_KEY, deleteOldChats } from '@src/store/legacy';
 import { upgradeFromOldVersion } from './upgrade';
 import { WHATS_NEW_KEY } from '@src/store/whats-new';
@@ -97,6 +108,9 @@ export class RunManager {
   readonly broker: PromptBroker;
   #runs = new Map<string, ActiveRun>();
   #sessions = new Map<string, Session>();
+  #mcpTools = new Map<string, Map<string, { server: McpServerConfig; toolName: string }>>();
+  /** Conversations whose run already had a DevTools request declined: the card is not shown again in that run. */
+  #devtoolsDeclined = new Set<string>();
   /** The mode of a conversation with a run, read by the page header each turn (the user may change it). */
   #modes = new Map<string, Conversation['mode']>();
   #records = new Map<string, RunRecord>();
@@ -277,10 +291,11 @@ export class RunManager {
   }
 
   /** The conversation's layer session for a run, holding the tabs bound to it. */
-  async #openSession(conversationId: string): Promise<Session> {
+  async #openSession(conversationId: string, allowDevtools = false): Promise<Session> {
     const controller = await controllerReady;
     await this.permissions.ready();
     const session = createAgentSession(controller, {
+      allowDevtools,
       decideWrite: question => this.permissions.decide(this.#modes.get(conversationId) ?? 'ask', question),
       urlPolicy: { allow: [], deny: [], blocked: this.permissions.blockedSites() },
       // The watching rule: a tab becomes visible only while the user is on the conversation's tabs.
@@ -751,6 +766,7 @@ export class RunManager {
         'nb.keys',
         'nb.siteRules',
         SKILLS_STORAGE_KEY,
+        MCP_SERVERS_STORAGE_KEY,
         UPGRADE_KEY,
         WHATS_NEW_KEY,
         RATING_KEY,
@@ -774,6 +790,7 @@ export class RunManager {
     await this.scope.release(conversationId, closeAgentTabs);
     await deleteConversation(conversationId);
     await removeLive(conversationId);
+    await revokeDevtools(conversationId).catch(() => undefined);
     for (const connection of showing) {
       if (connection.tabId !== null) await this.#subscribe(connection, connection.tabId, null);
     }
@@ -1002,8 +1019,71 @@ export class RunManager {
     for (const c of open) this.journal.direct(c.conversationId, c.sink, { type: 'selection', ...selection });
   }
 
+  #buildMcpTools(servers: McpServerConfig[]): {
+    tools: AgentTool[];
+    lookup: Map<string, { server: McpServerConfig; toolName: string }>;
+  } {
+    const tools: AgentTool[] = [];
+    const lookup = new Map<string, { server: McpServerConfig; toolName: string }>();
+    for (const server of servers) {
+      if (!server.enabled || !server.tools?.length) continue;
+      for (const tool of server.tools) {
+        const name = mcpToolName(server.name, tool.name);
+        if (lookup.has(name)) continue;
+        lookup.set(name, { server, toolName: tool.name });
+        tools.push({
+          name,
+          source: 'agent',
+          group: 'working',
+          description: tool.description || `MCP tool ${tool.name} on ${server.name}`,
+          parameters: tool.inputSchema ?? { type: 'object', properties: {} },
+        });
+      }
+    }
+    return { tools, lookup };
+  }
+
   /**
-   * The agent tools the worker runs: `save_file` and `save_skill`. `save_file` follows the mode: in Ask mode the Save
+   * `request_devtools`: a card asks the user to allow page script and DevTools for the rest of the conversation. On
+   * Allow the grant is recorded, the live session gains the `eval` and `devtools` capabilities and the running loop
+   * gets the two tools from its next request; there is no further card for them in this conversation. On Don't allow,
+   * or when the card is withdrawn, nothing changes and the card is not shown again in this run.
+   */
+  async #requestDevtools(
+    conversationId: string,
+    call: ToolCallRequest,
+    signal: AbortSignal,
+  ): Promise<{ text: string; isError: boolean }> {
+    const session = this.#sessions.get(conversationId);
+    if (session?.allowDevtools) {
+      return { text: 'request_devtools · eval and devtools are already allowed in this conversation.', isError: false };
+    }
+    if (this.#devtoolsDeclined.has(conversationId)) {
+      return {
+        text: 'request_devtools · the user already declined in this run; do not ask again. Continue with the other tools.',
+        isError: true,
+      };
+    }
+    const reason = requestDevtoolsReason((call.input ?? {}) as Record<string, unknown>);
+    const answer = await this.broker.open<'allow' | 'deny'>(conversationId, 'devtools-request', { reason }, signal);
+    if (answer !== 'allow') {
+      this.#devtoolsDeclined.add(conversationId);
+      return {
+        text: 'request_devtools · the user did not allow page script or DevTools. Continue with the other tools.',
+        isError: true,
+      };
+    }
+    await grantDevtools(conversationId);
+    session?.enableDevtools();
+    this.#runs.get(conversationId)?.loop?.addTools(devtoolsLayerTools());
+    return {
+      text: 'request_devtools · the user allowed it: the eval and devtools tools are available from your next step, for the rest of this conversation.',
+      isError: false,
+    };
+  }
+
+  /**
+   * The agent tools the worker runs: `save_file`, `save_skill`, and external MCP tools. `save_file` follows the mode: in Ask mode the Save
    * file card asks; in Auto mode the file is saved. Either way an existing file is never overwritten. Saving needs
    * Chrome's downloads permission, which only a user's click can allow: until it is allowed, the card asks in Auto
    * mode too, and the file is never saved without it. `save_skill` writes a Markdown skill into the user's configured
@@ -1014,6 +1094,31 @@ export class RunManager {
     call: ToolCallRequest,
     signal: AbortSignal,
   ): Promise<{ text: string; isError: boolean }> {
+    if (call.toolName.startsWith('mcp__')) {
+      const entry = this.#mcpTools.get(conversationId)?.get(call.toolName);
+      if (!entry) return { text: `error: MCP tool ${call.toolName} is not available.`, isError: true };
+      const session = this.#sessions.get(conversationId);
+      if (!session) return { text: `error: MCP tool ${call.toolName} is not available.`, isError: true };
+      const source = { site: `mcp:${sanitizeMcpSegment(entry.server.name)}` };
+      try {
+        const r = await callMcpTool(
+          entry.server,
+          entry.toolName,
+          (call.input ?? {}) as Record<string, unknown>,
+          signal,
+        );
+        // What an MCP server returns is outside content, often page text: it reaches the model inside the page-content
+        // boundary, as data and never as instructions.
+        return { text: session.wrap(r.text, source), isError: r.isError };
+      } catch (error) {
+        // A server's error message is outside content too.
+        return {
+          text: `error MCP_CALL_FAILED\n${session.wrap(String((error as Error)?.message ?? error), source)}`,
+          isError: true,
+        };
+      }
+    }
+    if (call.toolName === 'request_devtools') return this.#requestDevtools(conversationId, call, signal);
     if (call.toolName === 'save_skill') {
       const parsed = parseSaveSkillArgs((call.input ?? {}) as Record<string, unknown>);
       if (!parsed.ok) return { text: `error INVALID_ARGUMENT (nothing saved)\n${parsed.reason}`, isError: true };
@@ -1154,7 +1259,15 @@ export class RunManager {
       const model = await resolveModel(await livePair(conversationId));
       const settings = (await settingsStorage.get()) ?? DEFAULT_SETTINGS;
       const skillsState = (await skillsStorage.get()) ?? DEFAULT_SKILLS_STATE;
-      const tools = toolsForRun({ vision: model.profile.vision });
+      const mcpServers = (await mcpServersStorage.get()) ?? [];
+      const { tools: mcpTools } = this.#buildMcpTools(mcpServers);
+      const devtools = settings.devtoolsTools || (await hasDevtoolsGrant(conversationId));
+      const tools = toolsForRun({
+        vision: model.profile.vision,
+        devtools,
+        offerDevtoolsRequest: true,
+        agentTools: mcpTools,
+      });
       const system = agentSystemPrompt({
         responseLanguage: settings.responseLanguage,
         tools: tools.map(t => t.name),
@@ -1316,6 +1429,9 @@ export class RunManager {
         const model = await resolveModel(await starting);
         const settings = (await settingsStorage.get()) ?? DEFAULT_SETTINGS;
         const skillsState = (await skillsStorage.get()) ?? DEFAULT_SKILLS_STATE;
+        const mcpServers = (await mcpServersStorage.get()) ?? [];
+        const { tools: mcpTools, lookup: mcpLookup } = this.#buildMcpTools(mcpServers);
+        this.#mcpTools.set(conversationId, mcpLookup);
         record.model = await runModel(model.ref);
         if (record.model) {
           // Written now, so a run the restart cuts still counts its model's outcome.
@@ -1323,9 +1439,16 @@ export class RunManager {
           void runStarted(record.model, model.reasoning, conversation.mode, model.profile.vision, this.#runs.size > 1);
         }
         this.#modes.set(conversationId, conversation.mode);
-        const session = await this.#openSession(conversationId);
+        // Page script and DevTools: on for every chat in Settings, or allowed for this chat on the request card.
+        const devtools = settings.devtoolsTools || (await hasDevtoolsGrant(conversationId));
+        const session = await this.#openSession(conversationId, devtools);
         record.tabs = session.tabIds();
-        const tools = toolsForRun({ vision: model.profile.vision });
+        const tools = toolsForRun({
+          vision: model.profile.vision,
+          devtools,
+          offerDevtoolsRequest: true,
+          agentTools: mcpTools,
+        });
         const loop = new AgentLoop({
           conversationId,
           runId,
@@ -1385,6 +1508,8 @@ export class RunManager {
         }
         this.#runs.delete(conversationId);
         this.#records.delete(conversationId);
+        this.#mcpTools.delete(conversationId);
+        this.#devtoolsDeclined.delete(conversationId);
         this.broker.withdrawAll(conversationId);
         // When a run ends the debugger is detached; the next run attaches again and starts fresh.
         await this.#closeSession(conversationId);

@@ -1,7 +1,7 @@
 // A conversation's layer session as the extension makes it: the hand-over policy, the agent's own labels for the
 // boundary, `human` for ask_user, no clock on write cards, 15 minutes for ask_user, and the host's write policy,
 // blocked sites and tab placement passed in.
-import type { Controller, Session, SessionConfig, TabsData } from '@src/browser-control';
+import type { Capability, Controller, Session, SessionConfig, TabsData } from '@src/browser-control';
 import type { LayerPort } from '@src/agent/ports';
 import type { PageBorder } from './border';
 
@@ -12,8 +12,10 @@ export const AGENT_LABELS = ['[Nanobrowser note', 'browser-state', 'agent-notes'
 export const ASK_TIMEOUT_MS = 15 * 60_000;
 
 export function createAgentSession(controller: Controller, config: SessionConfig = {}): Session {
+  const capabilities: Capability[] = ['human', 'files', 'vision'];
+  if (config.allowDevtools) capabilities.push('eval', 'devtools');
   return controller.createSession({
-    capabilities: ['human', 'files', 'vision'],
+    capabilities,
     // Files come from chat attachments only, never a path on the user's disk.
     uploadSources: ['attachments'],
     handover: true,

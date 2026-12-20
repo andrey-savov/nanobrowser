@@ -189,6 +189,19 @@ export const AskUserArgsSchema = z.strictObject({
   timeoutMs: z.number().int().min(1000).max(900_000).optional(),
 });
 
+export const EvalArgsSchema = z.strictObject({
+  ...actionCommon,
+  expression: z.string().min(1).describe('JavaScript expression to evaluate in the page context'),
+  awaitPromise: z.boolean().optional().describe('Await the result if it is a Promise (default: true)'),
+  returnByValue: z.boolean().optional().describe('Return the result serialized as JSON (default: true)'),
+});
+
+export const DevtoolsArgsSchema = z.strictObject({
+  ...actionCommon,
+  method: z.string().min(1).describe('Chrome DevTools Protocol method name, e.g. "DOM.getDocument"'),
+  params: z.record(z.string(), z.unknown()).optional().describe('Optional CDP method parameters'),
+});
+
 export type Target = z.infer<typeof TargetSchema>;
 export type RefTarget = z.infer<typeof RefTargetSchema>;
 export type SemanticTarget = z.infer<typeof SemanticTargetSchema>;
@@ -212,6 +225,8 @@ export type TabsArgs = z.infer<typeof TabsArgsSchema>;
 export type HandleDialogArgs = z.infer<typeof HandleDialogArgsSchema>;
 export type UploadArgs = z.infer<typeof UploadArgsSchema>;
 export type AskUserArgs = z.infer<typeof AskUserArgsSchema>;
+export type EvalArgs = z.infer<typeof EvalArgsSchema>;
+export type DevtoolsArgs = z.infer<typeof DevtoolsArgsSchema>;
 
 export function isRefTarget(target: Target): target is RefTarget {
   return 'ref' in target;
