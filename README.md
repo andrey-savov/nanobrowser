@@ -1,4 +1,4 @@
-# Nanobrowser (Power-User Fork)
+# NanobrowserPlus
 
 A privacy-first, power-user Chrome/Edge AI browser agent built for direct page modification, vision-guided coordinate clicking, cloud-synced local skills, and prompt-cache efficiency—with zero in-app nudges or telemetry in local builds.
 
