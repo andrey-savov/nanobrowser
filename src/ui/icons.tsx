@@ -213,19 +213,49 @@ export const SlantedPinIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const MonitorIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="12" rx="2" />
+    <path d="M8 20h8M12 16v4" />
+  </Svg>
+);
+
+export const SunIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+  </Svg>
+);
+
+export const MoonIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5z" />
+  </Svg>
+);
+
+export const UndoIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 14L4 9l5-5" />
+    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+  </Svg>
+);
+
 export function LogoMark({ size = 20, className = '' }: { size?: number; className?: string }) {
   return <img src="/icon-128.png" alt="" width={size} height={size} className={`shrink-0 ${className}`} />;
 }
 
-/** The brand's horizontal logo: the mark and "Nanobrowser". */
+/** The brand's horizontal logo: the extension icon (with the `+` badge) and the two-tone "Nanobrowser" wordmark. */
 export function Logo({ height = 28, className = '' }: { height?: number; className?: string }) {
+  const fontSize = Math.round(height * 0.72);
   return (
-    <img
-      src="/brand/logo-horizontal.png"
-      alt="Nanobrowser"
-      height={height}
-      style={{ height, width: 'auto' }}
-      className={className}
-    />
+    <span className={`inline-flex shrink-0 items-center gap-2 ${className}`}>
+      <LogoMark size={height} />
+      <span
+        className="font-sans font-bold leading-none tracking-tight"
+        style={{ fontSize }}>
+        <span className="text-[#0073DC]">Nano</span>
+        <span className="text-[#19C2FF]">browser</span>
+      </span>
+    </span>
   );
 }

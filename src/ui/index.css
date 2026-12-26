@@ -112,6 +112,13 @@ h3 {
   background: linear-gradient(140deg, #0b1730 0%, #0c1626 40%, #0a1220 70%, #0f1c34 100%) fixed;
 }
 
+/* When a custom theme preset or color override is active, let the flat theme canvas take over gradients/waves. */
+:root[data-nb-custom-theme='1'] .nb-field,
+:root[data-nb-custom-theme='1'] .nb-wave,
+:root[data-nb-custom-theme='1'] .nb-start {
+  background: rgb(var(--nb-canvas));
+}
+
 /* Thin, quiet scrollbars in the narrow panel. */
 * {
   scrollbar-width: thin;

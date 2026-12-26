@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import '@src/ui/index.css';
 import { DEFAULT_SETTINGS, settingsStorage } from '@src/store/settings';
 import { setLanguage, t, useLanguage } from '@src/ui/i18n';
-import { applyAppearance, applyTheme, watchSystemTheme } from '@src/ui/theme';
+import { applyAppearance, watchSystemTheme } from '@src/ui/theme';
 import { LogoMark, MicIcon } from '@src/ui/icons';
 
 function MicPermission() {
@@ -16,8 +16,7 @@ function MicPermission() {
     void settingsStorage.get().then(s => {
       void setLanguage((s ?? DEFAULT_SETTINGS).uiLanguage);
       const resolved = s ?? DEFAULT_SETTINGS;
-      applyTheme(resolved.theme);
-      applyAppearance(resolved.fontFamily, resolved.backgroundColor);
+      applyAppearance(resolved);
     });
     void navigator.permissions
       .query({ name: 'microphone' as PermissionName })

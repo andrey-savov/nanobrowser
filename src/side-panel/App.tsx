@@ -8,7 +8,7 @@ import { makePair } from '@src/llm/profiles';
 import type { ReasoningEffort } from '@src/llm/catalogue';
 import { useStorage } from '@src/ui/hooks';
 import { setLanguage, t, useLanguage } from '@src/ui/i18n';
-import { applyAppearance, applyTheme } from '@src/ui/theme';
+import { applyAppearance } from '@src/ui/theme';
 import { PanelClient, panelTabId } from './client';
 import { Composer, pickModel, sameModel } from './Composer';
 import type { LauncherItem, ModelChoice, PendingFile } from './Composer';
@@ -161,11 +161,7 @@ export function App() {
   const queryHistory = useCallback((query: string) => client?.send({ type: 'history', query }), [client]);
 
   useEffect(() => void setLanguage(settings.uiLanguage), [settings.uiLanguage]);
-  useEffect(() => applyTheme(settings.theme), [settings.theme]);
-  useEffect(
-    () => applyAppearance(settings.fontFamily, settings.backgroundColor),
-    [settings.fontFamily, settings.backgroundColor],
-  );
+  useEffect(() => applyAppearance(settings), [settings]);
 
   useEffect(() => {
     let created: PanelClient | null = null;

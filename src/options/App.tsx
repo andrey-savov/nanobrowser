@@ -3,9 +3,10 @@ import { Fragment, useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, settingsStorage } from '@src/store/settings';
 import { useStorage } from '@src/ui/hooks';
 import { setLanguage, t, useLanguage } from '@src/ui/i18n';
-import { applyAppearance, applyTheme } from '@src/ui/theme';
+import { applyAppearance } from '@src/ui/theme';
 import type { MessageKey } from '@src/ui/i18n';
 import { GeneralSection } from './GeneralSection';
+import { AppearanceSection } from './AppearanceSection';
 import { ProvidersSection } from './ProvidersSection';
 import { PermissionsSection } from './PermissionsSection';
 import { ShortcutsSection } from './ShortcutsSection';
@@ -17,6 +18,7 @@ import { websiteUrl } from '@src/ui/links';
 
 const SECTIONS: Array<{ id: string; label: MessageKey; render: () => JSX.Element }> = [
   { id: 'general', label: 'settings.nav.general', render: () => <GeneralSection /> },
+  { id: 'appearance', label: 'settings.nav.appearance', render: () => <AppearanceSection /> },
   { id: 'providers', label: 'settings.nav.providers', render: () => <ProvidersSection /> },
   { id: 'permissions', label: 'settings.nav.permissions', render: () => <PermissionsSection /> },
   { id: 'shortcuts', label: 'settings.nav.shortcuts', render: () => <ShortcutsSection /> },
@@ -42,11 +44,7 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   useEffect(() => void setLanguage(settings.uiLanguage), [settings.uiLanguage]);
-  useEffect(() => applyTheme(settings.theme), [settings.theme]);
-  useEffect(
-    () => applyAppearance(settings.fontFamily, settings.backgroundColor),
-    [settings.fontFamily, settings.backgroundColor],
-  );
+  useEffect(() => applyAppearance(settings), [settings]);
   const active = SECTIONS.find(s => s.id === section) ?? SECTIONS[0];
   const go = (id: string) => {
     setSection(id);

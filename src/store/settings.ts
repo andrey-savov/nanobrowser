@@ -10,7 +10,17 @@ import type { LivePair, ModelRef, PermissionMode } from './types';
 
 export type UiLanguage = 'auto' | 'en' | 'zh_CN' | 'zh_TW';
 export type Theme = 'system' | 'light' | 'dark';
+export type Contrast = 'default' | 'strong';
 export type FontFamily = 'system' | 'sans' | 'serif' | 'mono';
+
+export interface ThemePaletteConfig {
+  /** Preset ID for this color scheme (e.g. 'default-light', 'everforest'). */
+  preset: string;
+  /** Optional hex overrides (#rrggbb); empty string uses the preset color. */
+  background: string;
+  foreground: string;
+  accent: string;
+}
 
 export interface Settings {
   defaultMode: PermissionMode;
@@ -23,7 +33,14 @@ export interface Settings {
   theme: Theme;
   /** Font preset for the extension UI and chat answers; 'system' keeps the default. */
   fontFamily: FontFamily;
-  /** Custom hex background color (#rrggbb), or '' to use the active theme's default. */
+  /** Base UI font size in pixels (e.g. 12, 13, 14, 15, 16, 18). */
+  fontSize: number;
+  /** UI contrast level. */
+  contrast: Contrast;
+  /** Light and dark theme preset + optional color overrides. */
+  lightTheme: ThemePaletteConfig;
+  darkTheme: ThemePaletteConfig;
+  /** Legacy background color override; kept for backwards compatibility. */
   backgroundColor: string;
   uiLanguage: UiLanguage;
   /** 'auto': answer in the language of the user's message. */
@@ -51,6 +68,10 @@ export const DEFAULT_SETTINGS: Settings = {
   customInstructions: '',
   theme: 'system',
   fontFamily: 'system',
+  fontSize: 14,
+  contrast: 'default',
+  lightTheme: { preset: 'default-light', background: '', foreground: '', accent: '' },
+  darkTheme: { preset: 'default-dark', background: '', foreground: '', accent: '' },
   backgroundColor: '',
   uiLanguage: 'auto',
   responseLanguage: 'auto',

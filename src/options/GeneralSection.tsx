@@ -1,14 +1,13 @@
-// Settings → General: the default mode and the turn cap, the interface and answer languages, the theme and the page
-// border, and the keyboard shortcut that opens the panel.
+// Settings → General: the default mode and the turn cap, the answer language, the page border,
+// and the keyboard shortcut that opens the panel.
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, settingsStorage } from '@src/store/settings';
-import type { FontFamily, Theme, UiLanguage } from '@src/store/settings';
 import { AutoNotice } from '@src/ui/auto-notice';
 import { Button, Input, Select, Switch } from '@src/ui/components';
 import { useStorage } from '@src/ui/hooks';
 import { t } from '@src/ui/i18n';
 import { KeyboardIcon } from '@src/ui/icons';
-import { LANGUAGE_NAMES, RESPONSE_LANGUAGES } from '@src/ui/language';
+import { RESPONSE_LANGUAGES } from '@src/ui/language';
 import { ModeMenu } from '@src/ui/mode-menu';
 import { SettingsCard, SettingsRow } from './SettingsCard';
 
@@ -73,26 +72,6 @@ function ModeSelect() {
   );
 }
 
-/** The interface language, the browser's by default. */
-export function UiLanguageRow() {
-  const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
-  return (
-    <SettingsRow label={t('language.ui')} description={t('language.uiHint')}>
-      <Select
-        aria-label={t('language.ui')}
-        value={settings.uiLanguage}
-        onChange={e => void settingsStorage.set(s => ({ ...s, uiLanguage: e.target.value as UiLanguage }))}>
-        <option value="auto">{t('language.auto')}</option>
-        {Object.entries(LANGUAGE_NAMES).map(([value, name]) => (
-          <option key={value} value={value}>
-            {name}
-          </option>
-        ))}
-      </Select>
-    </SettingsRow>
-  );
-}
-
 export function GeneralSection() {
   const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
   return (
@@ -114,9 +93,15 @@ export function GeneralSection() {
             }}
           />
         </SettingsRow>
+        <SettingsRow label={t('general.pageBorder')} description={t('general.pageBorderHint')}>
+          <Switch
+            aria-label={t('general.pageBorder')}
+            checked={settings.pageBorder}
+            onChange={on => void settingsStorage.set(s => ({ ...s, pageBorder: on }))}
+          />
+        </SettingsRow>
       </SettingsCard>
       <SettingsCard title={t('general.language')} className="flex flex-col gap-6">
-        <UiLanguageRow />
         <SettingsRow label={t('language.response')} description={t('language.responseHint')}>
           <Select
             aria-label={t('language.response')}
@@ -129,55 +114,6 @@ export function GeneralSection() {
               </option>
             ))}
           </Select>
-        </SettingsRow>
-      </SettingsCard>
-      <SettingsCard title={t('general.appearance')} className="flex flex-col gap-6">
-        <SettingsRow label={t('language.theme')}>
-          <Select
-            aria-label={t('language.theme')}
-            value={settings.theme}
-            onChange={e => void settingsStorage.set(s => ({ ...s, theme: e.target.value as Theme }))}>
-            <option value="system">{t('theme.system')}</option>
-            <option value="light">{t('theme.light')}</option>
-            <option value="dark">{t('theme.dark')}</option>
-          </Select>
-        </SettingsRow>
-        <SettingsRow label={t('appearance.font')} description={t('appearance.fontHint')}>
-          <Select
-            aria-label={t('appearance.font')}
-            value={settings.fontFamily}
-            onChange={e => void settingsStorage.set(s => ({ ...s, fontFamily: e.target.value as FontFamily }))}>
-            <option value="system">{t('appearance.font.system')}</option>
-            <option value="sans">{t('appearance.font.sans')}</option>
-            <option value="serif">{t('appearance.font.serif')}</option>
-            <option value="mono">{t('appearance.font.mono')}</option>
-          </Select>
-        </SettingsRow>
-        <SettingsRow label={t('appearance.bgColor')} description={t('appearance.bgColorHint')}>
-          <div className="flex items-center gap-2">
-            <input
-              aria-label={t('appearance.bgColor')}
-              type="color"
-              className="h-9 w-11 cursor-pointer rounded-md border border-nb-border bg-transparent p-0.5"
-              value={settings.backgroundColor || (settings.theme === 'dark' ? '#0a1220' : '#fafbfd')}
-              onChange={e => void settingsStorage.set(s => ({ ...s, backgroundColor: e.target.value }))}
-            />
-            {settings.backgroundColor ? (
-              <>
-                <span className="font-mono text-xs text-nb-muted">{settings.backgroundColor}</span>
-                <Button variant="ghost" onClick={() => void settingsStorage.set(s => ({ ...s, backgroundColor: '' }))}>
-                  {t('appearance.bgReset')}
-                </Button>
-              </>
-            ) : null}
-          </div>
-        </SettingsRow>
-        <SettingsRow label={t('general.pageBorder')} description={t('general.pageBorderHint')}>
-          <Switch
-            aria-label={t('general.pageBorder')}
-            checked={settings.pageBorder}
-            onChange={on => void settingsStorage.set(s => ({ ...s, pageBorder: on }))}
-          />
         </SettingsRow>
       </SettingsCard>
       <KeyboardShortcut />
