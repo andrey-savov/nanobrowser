@@ -1,0 +1,41 @@
+# Semgrep open-source privacy and exfiltration scan using local rules in .semgrep/privacy.yml.
+# Runs entirely inside the official semgrep/semgrep container without any Semgrep account token.
+name: Semgrep
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  schedule:
+    - cron: '43 6 * * 1'
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: semgrep-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  semgrep:
+    name: Privacy & Exfiltration Rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: semgrep/semgrep:latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Semgrep privacy rules
+        run: >-
+          semgrep scan
+          --config .semgrep/privacy.yml
+          --error
+          --metrics=off
+          --exclude='**/__tests__/**'
+          --exclude='src/background/checks/**'
+          --exclude='src/background/scenarios/**'
+          src entrypoints

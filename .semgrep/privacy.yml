@@ -1,0 +1,48 @@
+rules:
+  - id: no-banned-exfil-apis
+    message: Outbound or beacon API ($API) is not allowed outside explicit LLM/MCP code.
+    severity: ERROR
+    languages: [javascript, typescript]
+    patterns:
+      - pattern-either:
+          - pattern: navigator.sendBeacon(...)
+          - pattern: new XMLHttpRequest(...)
+          - pattern: new WebSocket(...)
+          - pattern: new EventSource(...)
+          - pattern: chrome.runtime.setUninstallURL(...)
+
+  - id: no-unexpected-fetch
+    message: Unexpected fetch() call outside src/llm/, src/store/mcp.ts, or src/background/autorun.ts.
+    severity: ERROR
+    languages: [javascript, typescript]
+    pattern: fetch(...)
+    paths:
+      exclude:
+        - src/llm/**
+        - src/store/mcp.ts
+        - src/background/autorun.ts
+
+  - id: no-global-fetch-outside-allowlist
+    message: Unexpected globalThis.fetch() / window.fetch() call outside allowlisted files.
+    severity: ERROR
+    languages: [javascript, typescript]
+    pattern-either:
+      - pattern: globalThis.fetch(...)
+      - pattern: window.fetch(...)
+    paths:
+      exclude:
+        - src/llm/**
+        - src/store/mcp.ts
+        - src/background/autorun.ts
+
+  - id: no-telemetry-imports
+    message: Telemetry or analytics SDK import is forbidden.
+    severity: ERROR
+    languages: [javascript, typescript]
+    pattern-regex: "(?i)(from|require\\()\\s*['\"](posthog|@sentry/|sentry|@segment/|mixpanel|amplitude|@amplitude/|react-ga)"
+
+  - id: no-tracking-headers-or-utm
+    message: Attribution headers (HTTP-Referer / X-Title) and UTM tracking parameters are forbidden.
+    severity: ERROR
+    languages: [javascript, typescript]
+    pattern-regex: '(?i)(HTTP-Referer|X-Title|utm_source|utm_medium)'
