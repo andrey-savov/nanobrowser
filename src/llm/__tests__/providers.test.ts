@@ -218,10 +218,11 @@ describe('providers', () => {
     for (const part of [token, encodeURIComponent(token), secret]) expect(text).not.toContain(part);
   });
 
-  it('OpenRouter sends its headers', async () => {
+  it('OpenRouter omits attribution headers', async () => {
     const r = await capture({ kind: 'openrouter', modelName: 'anthropic/claude-sonnet-5.5', apiKey: 'or' });
     expect(r.url).toBe('https://openrouter.ai/api/v1/chat/completions');
-    expect(r.headers.get('x-title')).toBe('Nanobrowser');
+    expect(r.headers.get('http-referer')).toBeNull();
+    expect(r.headers.get('x-title')).toBeNull();
   });
 });
 

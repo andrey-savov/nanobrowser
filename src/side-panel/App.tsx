@@ -74,10 +74,7 @@ export function App() {
   // Voice input: the panel sends the recording to the chosen voice model's provider, with its key.
   const voice = voiceSetup(settings, providers, apiKeys);
   const transcribe = voice
-    ? (audio: Uint8Array) => {
-        client?.send({ type: 'voice-used' });
-        return transcribeAudio(voice, audio, { language: voiceLanguage(settings.dictationLanguage) });
-      }
+    ? (audio: Uint8Array) => transcribeAudio(voice, audio, { language: voiceLanguage(settings.dictationLanguage) })
     : null;
   const [client, setClient] = useState<PanelClient | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -366,7 +363,7 @@ export function App() {
         className={`flex items-center gap-1 border-b px-2 py-1.5 ${empty && state.loaded ? 'border-transparent' : 'border-nb-border/60'}`}>
         {/* The mark opens the website in a new tab. */}
         <a
-          href={websiteUrl('/', 'side-panel')}
+          href={websiteUrl('/')}
           target="_blank"
           rel="noreferrer"
           title={t('panel.website')}

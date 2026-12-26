@@ -136,12 +136,9 @@ defineCheck({
         deletedAll:
           afterAll.conversations === 0 &&
           afterAll.shortcuts === 0 &&
-          // Only the two Privacy switches stay; every other setting is back to its default.
+          // Every setting is back to its default.
           (Object.keys(DEFAULT_SETTINGS) as Array<keyof typeof DEFAULT_SETTINGS>).every(
-            k =>
-              k === 'analyticsPing' ||
-              k === 'analyticsStats' ||
-              JSON.stringify(afterAll.settings?.[k]) === JSON.stringify(DEFAULT_SETTINGS[k]),
+            k => JSON.stringify(afterAll.settings?.[k]) === JSON.stringify(DEFAULT_SETTINGS[k]),
           ) &&
           afterAll.providers === undefined,
         panelImage,

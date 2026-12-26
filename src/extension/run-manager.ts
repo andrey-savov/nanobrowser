@@ -84,8 +84,6 @@ import type { DebtEntry } from '@src/agent/completion';
 import { Journal } from './journal';
 import type { Sink } from './journal';
 import { livePair, ModelUnavailable, resolveModel } from './models';
-import { count, deleteKeepingChoices, noteActivity, observe, runEnded, runModel, runStarted } from './analytics';
-import { endOf } from './analytics-payload';
 
 export interface PanelConnection {
   tabId: number | null;
@@ -330,7 +328,6 @@ export class RunManager {
 
   emit(conversationId: string, body: PanelEventBody): void {
     this.journal.emit(conversationId, body);
-    observe(body);
   }
 
   /**
@@ -373,8 +370,6 @@ export class RunManager {
         pendingPrompt: plan.reopen ? run.pendingPrompt : undefined,
       };
       await putRun(record);
-      // A run the restart ended is counted once, as interrupted; one already interrupted was counted before.
-      if (plan.status === 'interrupted' && run.status !== 'interrupted') runEnded(record, {});
       await updateConversation(conversationId, { status: plan.status });
       await this.scope.status(conversationId, plan.status, (await getConversation(conversationId))?.title ?? '');
       // A panel that subscribed before the restore got the stored status; it gets the restored one, and the queued
@@ -751,29 +746,26 @@ export class RunManager {
   async deleteAll(): Promise<void> {
     // A move from the old Nanobrowser that is still running would write its data back after the deletion.
     await upgradeFromOldVersion().catch(() => undefined);
-    // Analytics keeps the user's two switches through it, and clears its own keys.
-    await deleteKeepingChoices(async () => {
-      for (const c of await listConversations()) await this.#delete(c.id, false);
-      await deleteEverything();
-      await clearShortcuts();
-      await clearSkills();
-      // The old conversations go first: with them still there and the upgrade record gone, a worker start in between
-      // would run the move again.
-      await deleteOldChats();
-      await chrome.storage.local.remove([
-        'nb.settings',
-        'nb.providers',
-        'nb.keys',
-        'nb.siteRules',
-        SKILLS_STORAGE_KEY,
-        MCP_SERVERS_STORAGE_KEY,
-        UPGRADE_KEY,
-        WHATS_NEW_KEY,
-        RATING_KEY,
-        RATING_ANSWER_KEY,
-        ...OLD_KEYS,
-      ]);
-    });
+    for (const c of await listConversations()) await this.#delete(c.id, false);
+    await deleteEverything();
+    await clearShortcuts();
+    await clearSkills();
+    // The old conversations go first: with them still there and the upgrade record gone, a worker start in between
+    // would run the move again.
+    await deleteOldChats();
+    await chrome.storage.local.remove([
+      'nb.settings',
+      'nb.providers',
+      'nb.keys',
+      'nb.siteRules',
+      SKILLS_STORAGE_KEY,
+      MCP_SERVERS_STORAGE_KEY,
+      UPGRADE_KEY,
+      WHATS_NEW_KEY,
+      RATING_KEY,
+      RATING_ANSWER_KEY,
+      ...OLD_KEYS,
+    ]);
   }
 
   /**
@@ -1420,9 +1412,6 @@ export class RunManager {
         updatedAt: now,
       };
       this.#records.set(conversationId, record);
-      noteActivity('run');
-      // Counted here, before the model resolves, since every run that starts is counted when it ends.
-      void count('runs.started');
       await this.#setStatus(record, 'running');
       let end: LoopEnd | undefined;
       try {
@@ -1432,12 +1421,6 @@ export class RunManager {
         const mcpServers = (await mcpServersStorage.get()) ?? [];
         const { tools: mcpTools, lookup: mcpLookup } = this.#buildMcpTools(mcpServers);
         this.#mcpTools.set(conversationId, mcpLookup);
-        record.model = await runModel(model.ref);
-        if (record.model) {
-          // Written now, so a run the restart cuts still counts its model's outcome.
-          await putRun(record);
-          void runStarted(record.model, model.reasoning, conversation.mode, model.profile.vision, this.#runs.size > 1);
-        }
         this.#modes.set(conversationId, conversation.mode);
         // Page script and DevTools: on for every chat in Settings, or allowed for this chat on the request card.
         const devtools = settings.devtoolsTools || (await hasDevtoolsGrant(conversationId));
@@ -1501,9 +1484,8 @@ export class RunManager {
         record.outcome = 'failed';
         await this.#setStatus(record, 'failed', message);
       } finally {
-        runEnded(record, end ?? {});
         // A run that finished well counts towards the card that asks for a store rating.
-        if (endOf(record.status, record.outcome) === 'success') {
+        if (record.status === 'done' && record.outcome !== 'partial' && record.outcome !== 'failed') {
           void ratingStorage.set(u => afterFinishedRun(u, new Date(), conversationId)).catch(() => undefined);
         }
         this.#runs.delete(conversationId);

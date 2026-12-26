@@ -14,7 +14,7 @@ export function AboutSection() {
         <p className="text-sm text-nb-muted">{t('about.license', { license: 'Apache-2.0' })}</p>
         <p className="text-sm">
           {t('about.website')}{' '}
-          <a className="text-nb-link underline" href={websiteUrl('/', 'about')} target="_blank" rel="noreferrer">
+          <a className="text-nb-link underline" href={websiteUrl('/')} target="_blank" rel="noreferrer">
             nanobrowser.ai
           </a>
         </p>

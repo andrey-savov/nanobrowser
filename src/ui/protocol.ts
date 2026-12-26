@@ -73,9 +73,7 @@ export type PanelCommand =
   | { type: 'export'; conversationId: string }
   | { type: 'share-tab' | 'unshare-tab'; conversationId: string; tabId: number }
   /** "Screenshot of this tab": taken through the layer, answered with an `attached` event. */
-  | { type: 'screenshot-tab'; tabId: number; conversationId: string | null }
-  /** Voice input was used, for the usage counts. */
-  | { type: 'voice-used' };
+  | { type: 'screenshot-tab'; tabId: number; conversationId: string | null };
 
 /** A tool row of the activity block. */
 export interface ToolRow {
