@@ -1,5 +1,6 @@
 // Small shared components for the panel and the settings page. Page and model strings are only ever rendered as
 // text nodes here, never as HTML.
+import { forwardRef } from 'react';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -39,14 +40,18 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
   );
 }
 
-export function Input({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
+  { className = '', ...props },
+  ref,
+) {
   return (
     <input
+      ref={ref}
       className={`min-w-0 max-w-full rounded-lg border border-nb-border bg-nb-bg px-2.5 py-1.5 text-sm transition-colors focus:border-nb-accent focus:outline-none focus:ring-2 focus:ring-nb-accent/25 ${className}`}
       {...props}
     />
   );
-}
+});
 
 export function Select({ className = '', ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (

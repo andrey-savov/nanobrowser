@@ -406,7 +406,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 /**
  * One provider in the list: its name and kind, Test models (for all its models) and a bin, then its name, key and
  * address as compact lines, and its models as chips that show a remove icon on hover. Saving a key lists the provider's
- * models, so a key the provider refuses shows at once; Ollama and LM Studio, which take no key, list on List models.
+ * models, so a key the provider refuses shows at once; clicking or focusing the model name box refreshes the list.
  */
 function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const keys = useStorage(keysStorage, EMPTY_KEYS);
@@ -419,6 +419,8 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const [listError, setListError] = useState<{ message: string; originRefused: boolean } | null>(null);
   // Counts the lists asked for, so only the latest one's answer is shown.
   const listAsked = useRef(0);
+  // True once the current key and base URL have been listed successfully.
+  const hasListed = useRef(false);
   const [testingModels, setTestingModels] = useState<ReadonlySet<string>>(new Set());
   const [results, setResults] = useState<Record<string, ConnectionResult>>({});
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -435,15 +437,25 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
     try {
       const list = await listModels({ kind: provider.kind, apiKey, baseUrl: provider.baseUrl });
       if (asked !== listAsked.current) return;
+      hasListed.current = true;
       setListed(list);
       setShowAll(!list.models.length);
     } catch (error) {
       if (asked !== listAsked.current) return;
+      hasListed.current = false;
       setListed({ models: [], hidden: [] });
       setListError(listProblem(error, local));
     } finally {
       if (asked === listAsked.current) setListing(false);
     }
+  };
+
+  /** Refreshes the model choices when the model name box is opened, if not already listed for this configuration. */
+  const refreshModelsIfNeeded = () => {
+    if (hasListed.current || listing) return;
+    if (needsKey(provider) && !key) return;
+    if (provider.kind === 'openai-compatible' && !provider.baseUrl?.trim()) return;
+    void fetchModels();
   };
 
   const addModel = async (model: string) => {
@@ -548,6 +560,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
                 void keysStorage
                   .set(k => ({ ...k, [provider.id]: value }))
                   .then(() => {
+                    hasListed.current = false;
                     // An OpenAI-compatible endpoint lists only once it has an address.
                     if (provider.kind !== 'openai-compatible' || provider.baseUrl) void fetchModels(value);
                     runTests(
@@ -559,6 +572,8 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
               onClear={() => {
                 // A list still running for the old key is dropped, and its refusal goes with it.
                 listAsked.current++;
+                hasListed.current = false;
+                setListed({ models: [], hidden: [] });
                 setListing(false);
                 setListError(null);
                 void keysStorage.set(({ [provider.id]: _cleared, ...rest }) => rest);
@@ -579,6 +594,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
               placeholder={provider.kind === 'bedrock' ? 'us-east-1' : info.baseUrl || 'http://localhost:8000/v1'}
               onChange={e => {
                 const baseUrl = e.target.value;
+                hasListed.current = false;
                 void providersStorage.set(list => list.map(p => (p.id === provider.id ? withBaseUrl(p, baseUrl) : p)));
               }}
               onFocus={() => (urlAtFocus.current = provider.baseUrl ?? '')}
@@ -611,26 +627,16 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
             </ul>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
-            <Input
-              aria-label={t('models.addModel')}
-              className="w-48"
-              list={`models-${provider.id}`}
+            <ModelCombobox
+              id={provider.id}
               value={newModel}
-              placeholder={t('models.modelNamePlaceholder')}
-              onChange={e => setNewModel(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter') void addModel(newModel);
-              }}
+              options={showAll ? [...listed.models, ...listed.hidden] : listed.models}
+              listing={listing}
+              onChange={setNewModel}
+              onOpen={refreshModelsIfNeeded}
+              onSubmit={value => void addModel(value)}
             />
-            <datalist id={`models-${provider.id}`}>
-              {(showAll ? [...listed.models, ...listed.hidden] : listed.models).map(n => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
             <Button onClick={() => void addModel(newModel)}>{t('common.add')}</Button>
-            <Button variant="ghost" onClick={() => void fetchModels()}>
-              {t('models.fetchModels')}
-            </Button>
             {listing ? (
               <span className="text-nb-muted">{t('models.listing')}</span>
             ) : (
@@ -664,6 +670,160 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
         ),
       )}
     </li>
+  );
+}
+
+/**
+ * Model name input with a dropdown list that opens on click/focus (native <datalist> does not open reliably on
+ * click in Chrome). Clicking or focusing also asks the parent to refresh the list if it has not been loaded yet.
+ */
+function ModelCombobox({
+  id,
+  value,
+  options,
+  listing,
+  onChange,
+  onOpen,
+  onSubmit,
+}: {
+  id: string;
+  value: string;
+  options: string[];
+  listing: boolean;
+  onChange: (value: string) => void;
+  onOpen: () => void;
+  onSubmit: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [above, setAbove] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const root = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const menu = useRef<HTMLUListElement>(null);
+
+  const query = value.trim().toLowerCase();
+  const filtered = query ? options.filter(o => o.toLowerCase().includes(query)) : options;
+  const listboxId = `models-${id}`;
+  const showMenu = open && (filtered.length > 0 || listing);
+
+  // Measure before paint so the list opens above when there is not enough room below.
+  useLayoutEffect(() => {
+    if (!showMenu || !input.current || !menu.current) return;
+    const box = input.current.getBoundingClientRect();
+    const below = window.innerHeight - box.bottom;
+    setAbove(menu.current.offsetHeight + 8 > below && box.top > below);
+  }, [showMenu, filtered.length, listing]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) {
+        setOpen(false);
+        setActiveIndex(-1);
+      }
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+
+  useEffect(() => {
+    if (!showMenu || activeIndex < 0) return;
+    menu.current?.querySelectorAll<HTMLLIElement>('[role="option"]')[activeIndex]?.scrollIntoView({
+      block: 'nearest',
+    });
+  }, [showMenu, activeIndex]);
+
+  const openList = () => {
+    setOpen(true);
+    onOpen();
+  };
+
+  const select = (choice: string) => {
+    onChange(choice);
+    setOpen(false);
+    setActiveIndex(-1);
+    input.current?.focus();
+  };
+
+  return (
+    <div ref={root} className="relative">
+      <Input
+        ref={input}
+        role="combobox"
+        aria-label={t('models.addModel')}
+        aria-expanded={showMenu}
+        aria-controls={listboxId}
+        aria-autocomplete="list"
+        aria-activedescendant={
+          showMenu && activeIndex >= 0 && activeIndex < filtered.length ? `${listboxId}-${activeIndex}` : undefined
+        }
+        className="w-48"
+        autoComplete="off"
+        value={value}
+        placeholder={t('models.modelNamePlaceholder')}
+        onFocus={openList}
+        onClick={openList}
+        onChange={e => {
+          onChange(e.target.value);
+          setOpen(true);
+          setActiveIndex(-1);
+        }}
+        onKeyDown={e => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (!open) openList();
+            if (filtered.length) setActiveIndex(i => (i + 1) % filtered.length);
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!open) openList();
+            if (filtered.length) setActiveIndex(i => (i <= 0 ? filtered.length - 1 : i - 1));
+          } else if (e.key === 'Escape' && open) {
+            e.stopPropagation();
+            setOpen(false);
+            setActiveIndex(-1);
+          } else if (e.key === 'Tab') {
+            setOpen(false);
+            setActiveIndex(-1);
+          } else if (e.key === 'Enter') {
+            if (showMenu && activeIndex >= 0 && activeIndex < filtered.length) {
+              e.preventDefault();
+              select(filtered[activeIndex]);
+            } else {
+              setOpen(false);
+              setActiveIndex(-1);
+              onSubmit(value);
+            }
+          }
+        }}
+      />
+      {showMenu ? (
+        <ul
+          ref={menu}
+          id={listboxId}
+          role="listbox"
+          aria-label={t('models.models')}
+          className={`absolute left-0 z-10 max-h-60 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-nb-border bg-nb-bg p-1 text-sm shadow-pop ${above ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+          {listing && !filtered.length ? (
+            <li className="px-3 py-1.5 text-nb-muted">{t('models.listing')}</li>
+          ) : (
+            filtered.map((n, index) => (
+              // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- Keyboard selection is handled on the combobox input.
+              <li
+                key={n}
+                id={`${listboxId}-${index}`}
+                role="option"
+                aria-selected={index === activeIndex}
+                className={`cursor-pointer truncate rounded-lg px-3 py-1.5 font-mono text-xs ${index === activeIndex ? 'bg-nb-surface text-nb-fg' : 'hover:bg-nb-surface'}`}
+                onMouseDown={e => e.preventDefault()}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => select(n)}>
+                {n}
+              </li>
+            ))
+          )}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 
