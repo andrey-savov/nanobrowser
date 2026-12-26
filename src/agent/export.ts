@@ -28,6 +28,29 @@ function steps(rows: ToolRow[]): string[] {
   });
 }
 
+interface ResultWithPage {
+  page?: { url?: string };
+  receipt?: { navigation?: { url?: string }; newTab?: { url?: string } };
+}
+
+function pageUrlFromOutline(entry: Entry | undefined): string | undefined {
+  if (!entry || entry.type !== 'message') return undefined;
+  const outline = entry.message.parts.findLast(p => p.type === 'text' && p.attached?.kind === 'outline');
+  if (!outline || outline.type !== 'text') return undefined;
+  const match = /https?:\/\/[^\s·>)\]"']+/.exec(outline.text);
+  return match?.[0];
+}
+
+function pageUrlFromTools(rows: ToolRow[]): string | undefined {
+  let latest: string | undefined;
+  for (const r of rows) {
+    const res = r.result as ResultWithPage | undefined;
+    const url = res?.receipt?.navigation?.url ?? res?.receipt?.newTab?.url ?? res?.page?.url;
+    if (url) latest = url;
+  }
+  return latest;
+}
+
 /** The conversation as Markdown: messages and answers in order, each run's steps in brief. */
 export function conversationMarkdown(conversation: Conversation, branch: Entry[], now = new Date()): string {
   const lines = [
@@ -36,12 +59,16 @@ export function conversationMarkdown(conversation: Conversation, branch: Entry[]
     `_Exported from Nanobrowser on ${stamp(now.toISOString())}._`,
     '',
   ];
+  const byId = new Map(branch.map(entry => [entry.id, entry]));
+  let currentPage: string | undefined;
   // The page read when a run began goes with the run's first steps, as in the panel.
   let opened: { messageId: string } | undefined;
   for (const e of toDisplay(branch)) {
     if (e.kind === 'user') {
       opened = e.opened ? { messageId: e.id } : undefined;
+      currentPage = pageUrlFromOutline(byId.get(e.id)) ?? e.quotes?.[0]?.url ?? currentPage;
       lines.push(`## You · ${stamp(e.at)}`, '');
+      if (currentPage) lines.push(`Page: ${currentPage}`, '');
       for (const q of e.quotes ?? []) lines.push(`> ${q.text.replace(/\n/g, '\n> ')}`, `> — ${q.title || q.url}`, '');
       lines.push(e.text);
       if (e.attachments?.length) lines.push('', `Attached: ${e.attachments.map(a => a.name).join(', ')}`);
@@ -49,8 +76,13 @@ export function conversationMarkdown(conversation: Conversation, branch: Entry[]
     } else if (e.kind === 'assistant') {
       const rows = runRows(e.tools, opened);
       opened = undefined;
+      currentPage = pageUrlFromTools(rows) ?? currentPage;
       if (rows.length) lines.push('Steps:', ...steps(rows), '');
-      if (e.text) lines.push(`## Nanobrowser · ${stamp(e.at)}`, '', e.text, '');
+      if (e.text) {
+        lines.push(`## Nanobrowser · ${stamp(e.at)}`, '');
+        if (currentPage) lines.push(`Page: ${currentPage}`, '');
+        lines.push(e.text, '');
+      }
     } else if (e.kind === 'notice') {
       lines.push(`> ${e.text}`, '');
     } else if (e.kind === 'download') {

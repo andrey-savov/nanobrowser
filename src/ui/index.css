@@ -125,6 +125,43 @@ h3 {
   scrollbar-color: rgb(var(--nb-border)) transparent;
 }
 
+@keyframes nb-rain {
+  0% {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes nb-cloud-sync {
+  0%,
+  100% {
+    color: rgb(16 185 129);
+  }
+  50% {
+    color: rgb(56 189 248);
+  }
+}
+
+.nb-sync-pulse {
+  animation: nb-cloud-sync 1.2s ease-in-out infinite;
+}
+.nb-rain-1 {
+  animation: nb-rain 0.8s linear infinite;
+}
+.nb-rain-2 {
+  animation: nb-rain 0.8s linear infinite 0.27s;
+}
+.nb-rain-3 {
+  animation: nb-rain 0.8s linear infinite 0.54s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

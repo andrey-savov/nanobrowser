@@ -12,7 +12,7 @@ This repository is the next version of Nanobrowser, an AI web automation Chrome 
 ## Scope
 
 - **Built and maintained:** the browser control layer, a simple Chrome extension for testing it by hand (the test panel), fixture pages, unit tests, and the automated checks.
-- **Built and maintained:** the extension. Its first release has a side panel per tab, one agent loop, model providers through the Vercel AI SDK, the permission modes, shortcuts, attachments (images and text), upload into pages, saved files, skills from a local folder (see Skills, below), voice input through OpenAI's or Gemini's voice model, three UI languages (English, Simplified Chinese, Traditional Chinese), a glowing border on the pages the agent works on (with a switch in Settings), anonymous analytics (a daily count of users and usage counts, both on until the user turns them off) with no identifier, and a card that asks a user who uses it often to rate it in the store.
+- **Built and maintained:** the extension. Its first release has a side panel per tab, one agent loop, model providers through the Vercel AI SDK, the permission modes, shortcuts, attachments (images and text), upload into pages, saved files, skills from a local folder (see Skills, below), optional two-way Markdown conversation sync to a local folder, voice input through OpenAI's or Gemini's voice model, three UI languages (English, Simplified Chinese, Traditional Chinese), a glowing border on the pages the agent works on (with a switch in Settings), anonymous analytics (a daily count of users and usage counts, both on until the user turns them off) with no identifier, and a card that asks a user who uses it often to rate it in the store.
 - **Not in the first release:** for example site notes, saved memory, the in-page Stop pill, PDF and Office parsing, the text tool-call parser, scheduled tasks. Do not add any of these unless asked.
 - **Not in scope:** an MCP bridge, browsers other than Chrome and Edge, a planner and navigator design, several cooperating agents.
 
@@ -56,7 +56,7 @@ For the agent and the extension:
 - **No model tiers.** Every model gets the same agent and the same tools (`screenshot` only for vision models). There are no tool switches in the first release.
 - **Nothing outside the extension can drive the layer or the agent.** There is no MCP for now.
 - **The conversation is compacted automatically before the context window fills**, and every message the user sent is kept in full.
-- **Conversations cannot be imported** in the first release.
+- **Conversations stay local by default**, and can optionally be synced two-way as Markdown (`.md`) files in `<folder>/conversations/` (with LLM conflict resolution) when the user explicitly connects a sync folder in Settings → Data.
 
 ### Skills
 
@@ -89,11 +89,11 @@ The extension:
 
 - `src/agent/` - Loop, hooks, agent tools, prompts, context management, run records
 - `src/llm/` - Providers, model profiles, usage, retries, overflow detection
-- `src/store/` - IndexedDB schema and stores, settings, keys, the skills folder
-- `src/extension/` - Wiring in the worker: RunManager, PromptBroker, permissions, TabScope, downloads, notifications
+- `src/store/` - IndexedDB schema and stores, settings, keys, the skills folder, conversation sync (`src/store/conversation-sync.ts`)
+- `src/extension/` - Wiring in the worker: RunManager, PromptBroker, permissions, TabScope, downloads, notifications, conversation sync (`src/extension/conversation-sync.ts`)
 - `src/ui/` - Shared components, theme, the i18n runtime and the catalogues (`locales/`: English, Simplified and Traditional Chinese)
 - `src/side-panel/` - The chat UI
-- `src/options/` - The settings UI
+- `src/options/` - The settings UI (including `ConversationSyncCard`)
 
 **Import rules:**
 

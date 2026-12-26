@@ -11,7 +11,8 @@ Nanobrowser is licensed under the Apache License 2.0. All source code is public 
 ## What stays in your browser
 
 - Nanobrowser runs entirely in your browser. There is no Nanobrowser server, and no account.
-- Your conversations, attachments, saved shortcuts, custom instructions, site settings and other settings are stored locally in your browser.
+- Your conversations, attachments, saved shortcuts, custom instructions, site settings and other settings stay local in your browser by default.
+- If you explicitly connect a folder in Settings → Data, synced conversations are saved as Markdown (`.md`) files inside `<folder>/conversations/` on your device.
 - Your logins and cookies never leave your browser through Nanobrowser.
 - The values of password, payment-card and one-time-code fields are hidden from the AI model.
 
@@ -41,6 +42,7 @@ When Nanobrowser updates from its earlier version, it moves your providers and A
 ## Your control
 
 - Delete a conversation at any time, or delete all your data in Settings → Data.
+- Disconnect the sync folder or desync a conversation at any time in Settings → Data; desyncing deletes the `.md` file from `<folder>/conversations/` while keeping the conversation in your browser.
 - Uninstall the extension to remove all its local data.
 
 ## Changes to this policy

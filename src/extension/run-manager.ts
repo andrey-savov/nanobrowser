@@ -28,6 +28,7 @@ import {
   titleFrom,
   updateConversation,
 } from '@src/store/conversations';
+import { conversationSyncStorage } from '@src/store/conversation-sync';
 import { DEFAULT_SETTINGS, getLive, removeLive, setLive, settingsStorage } from '@src/store/settings';
 import { NOTE_LABEL, RunWriter } from '@src/agent/records';
 import { planRestore, RESTART_NOTE, takenOver } from '@src/agent/restore';
@@ -84,6 +85,7 @@ import type { DebtEntry } from '@src/agent/completion';
 import { Journal } from './journal';
 import type { Sink } from './journal';
 import { livePair, ModelUnavailable, resolveModel } from './models';
+import { ConversationSyncManager } from './conversation-sync';
 
 export interface PanelConnection {
   tabId: number | null;
@@ -104,7 +106,9 @@ export class RunManager {
   readonly journal = new Journal();
   readonly permissions = new Permissions();
   readonly broker: PromptBroker;
+  readonly syncManager = new ConversationSyncManager();
   #runs = new Map<string, ActiveRun>();
+  #pendingPulls = new Set<string>();
   #sessions = new Map<string, Session>();
   #mcpTools = new Map<string, Map<string, { server: McpServerConfig; toolName: string }>>();
   /** Conversations whose run already had a DevTools request declined: the card is not shown again in that run. */
@@ -328,6 +332,36 @@ export class RunManager {
 
   emit(conversationId: string, body: PanelEventBody): void {
     this.journal.emit(conversationId, body);
+    if (body.type === 'turn_end') void this.#syncAfterTurn(conversationId);
+  }
+
+  async #syncAfterTurn(conversationId: string): Promise<void> {
+    await this.#pushSync(conversationId);
+  }
+
+  async #pushSync(conversationId: string): Promise<void> {
+    const conv = await getConversation(conversationId);
+    if (!conv?.synced || conv.syncRequired) return;
+    this.emit(conversationId, { type: 'sync_status', status: 'syncing' });
+    try {
+      await Promise.all([
+        this.syncManager.syncConversation(conversationId),
+        new Promise(resolve => setTimeout(resolve, 1500)),
+      ]);
+      const updated = await getConversation(conversationId);
+      if (updated?.syncRequired) this.emit(conversationId, { type: 'conversation', conversation: updated });
+    } finally {
+      this.emit(conversationId, { type: 'sync_status', status: 'idle' });
+    }
+  }
+
+  async #checkSyncOnActivate(conversationId: string): Promise<void> {
+    const conv = await getConversation(conversationId);
+    if (!conv?.synced) return;
+    const checked = await this.syncManager.checkConversation(conversationId);
+    if (checked && checked.syncRequired !== conv.syncRequired) {
+      this.emit(conversationId, { type: 'conversation', conversation: checked });
+    }
   }
 
   /**
@@ -584,8 +618,37 @@ export class RunManager {
         const title = command.title.replace(/\s+/g, ' ').trim();
         if (!title) return;
         const updated = await updateConversation(command.conversationId, { title, titleByUser: true });
-        if (updated) this.emit(command.conversationId, { type: 'conversation', conversation: updated });
+        if (updated) {
+          this.emit(command.conversationId, { type: 'conversation', conversation: updated });
+          if (updated.synced && !updated.syncRequired && !this.#runs.has(command.conversationId)) {
+            void this.syncManager.syncConversation(command.conversationId);
+          }
+        }
         return this.#history(connection);
+      }
+      case 'set-synced': {
+        const conv = await getConversation(command.conversationId);
+        if (!conv) return;
+        if (command.synced) {
+          await updateConversation(command.conversationId, { synced: true, updatedAt: conv.updatedAt });
+          const updated = await getConversation(command.conversationId);
+          if (updated) this.emit(command.conversationId, { type: 'conversation', conversation: updated });
+          await this.#pushSync(command.conversationId);
+        } else {
+          await this.syncManager.desyncConversation(command.conversationId);
+        }
+        const updated = await getConversation(command.conversationId);
+        if (updated) this.emit(command.conversationId, { type: 'conversation', conversation: updated });
+        return;
+      }
+      case 'sync-pull': {
+        if (this.#runs.has(command.conversationId)) {
+          this.#pendingPulls.add(command.conversationId);
+          this.emit(command.conversationId, { type: 'sync_status', status: 'queued' });
+          return;
+        }
+        await this.#runSyncPull(command.conversationId);
+        return;
       }
       case 'delete':
         await this.#delete(command.conversationId, !!command.closeAgentTabs);
@@ -703,6 +766,7 @@ export class RunManager {
     });
     this.#deliverSelections(connection, tabId);
     this.#handBack(conversationId, connection);
+    void this.#checkSyncOnActivate(conversationId);
   }
 
   /**
@@ -723,6 +787,9 @@ export class RunManager {
   }
 
   async #history(connection: PanelConnection, query?: string): Promise<void> {
+    if (!query) {
+      await this.syncManager.syncNow().catch(() => undefined);
+    }
     const items = (await listConversations(query)).map(c => ({
       id: c.id,
       title: c.title,
@@ -730,6 +797,8 @@ export class RunManager {
       status: c.status,
       agentTabs: 0,
       tabs: [] as number[],
+      synced: c.synced,
+      syncRequired: c.syncRequired,
     }));
     for (const item of items) {
       item.agentTabs = await this.scope.agentTabCount(item.id);
@@ -746,7 +815,8 @@ export class RunManager {
   async deleteAll(): Promise<void> {
     // A move from the old Nanobrowser that is still running would write its data back after the deletion.
     await upgradeFromOldVersion().catch(() => undefined);
-    for (const c of await listConversations()) await this.#delete(c.id, false);
+    await this.syncManager.disconnectFolder();
+    for (const c of await listConversations()) await this.#delete(c.id, false, true);
     await deleteEverything();
     await clearShortcuts();
     await clearSkills();
@@ -772,15 +842,17 @@ export class RunManager {
    * Deletes a conversation: its run stops and its tabs are unbound. Its panels go back to an empty chat, and a panel
    * that only showed it, opened from Recent tasks, goes back to its tab's own conversation.
    */
-  async #delete(conversationId: string, closeAgentTabs: boolean): Promise<void> {
+  async #delete(conversationId: string, closeAgentTabs: boolean, keepSyncedFiles = false): Promise<void> {
     const run = this.#runs.get(conversationId);
     if (run) {
       run.controller.abort();
       await run.done.catch(() => undefined);
     }
+    const conv = await getConversation(conversationId);
     const showing = [...this.connections].filter(c => c.conversationId === conversationId);
     await this.scope.release(conversationId, closeAgentTabs);
     await deleteConversation(conversationId);
+    if (conv && !keepSyncedFiles) void this.syncManager.onConversationDeleted(conv);
     await removeLive(conversationId);
     await revokeDevtools(conversationId).catch(() => undefined);
     for (const connection of showing) {
@@ -835,7 +907,12 @@ export class RunManager {
       if (conversation && !(await this.#takeUp(connection, conversation.id))) return;
     }
     if (!conversation) {
-      conversation = await createConversation({ mode: command.mode, tabs: [command.tabId] });
+      const synced = command.synced ?? (await conversationSyncStorage.get())?.autoSyncAll ?? false;
+      conversation = await createConversation({
+        mode: command.mode,
+        tabs: [command.tabId],
+        ...(synced ? { synced: true } : {}),
+      });
       // The live pair is written before the conversation's state is published.
       if (command.model) await setLive(conversation.id, { model: command.model, reasoning: command.reasoning });
       await this.#subscribe(connection, command.tabId, conversation.id);
@@ -1286,6 +1363,9 @@ export class RunManager {
       });
       for (const n of result.notices)
         this.emit(conversationId, { type: 'message_end', entry: { kind: 'notice', ...n } });
+      if (conversation.synced && !conversation.syncRequired) {
+        void this.syncManager.syncConversation(conversationId);
+      }
     } catch (error) {
       const message = error instanceof ModelUnavailable ? error.message : String((error as Error)?.message ?? error);
       await this.#notice(conversationId, message, 'error');
@@ -1499,11 +1579,35 @@ export class RunManager {
         if (!controller.signal.aborted) await this.#sendQueued(conversationId);
         // `/compact` that reached the run after its last turn is done now.
         if (loopRef?.compactionPending && !this.#runs.has(conversationId)) await this.#compact(conversationId);
+        if (!this.#runs.has(conversationId)) {
+          if (this.#pendingPulls.delete(conversationId)) {
+            await this.#runSyncPull(conversationId);
+          } else {
+            await this.#pushSync(conversationId);
+          }
+        }
       }
     })();
     this.#runs.set(conversationId, { runId, controller, done });
     void this.#watchdog();
     void done.then(() => this.#watchdog());
+  }
+
+  async #runSyncPull(conversationId: string): Promise<void> {
+    this.emit(conversationId, { type: 'sync_status', status: 'syncing' });
+    try {
+      const model = await resolveModel(await livePair(conversationId)).catch(() => undefined);
+      const [updated] = await Promise.all([
+        this.syncManager.pullConversation(conversationId, model),
+        new Promise(resolve => setTimeout(resolve, 1500)),
+      ]);
+      this.emit(conversationId, await this.snapshot(conversationId));
+      if (updated) this.emit(conversationId, { type: 'conversation', conversation: updated });
+    } catch (error) {
+      await this.#notice(conversationId, `Sync pull failed: ${String((error as Error)?.message ?? error)}`, 'error');
+    } finally {
+      this.emit(conversationId, { type: 'sync_status', status: 'idle' });
+    }
   }
 
   async #sendQueued(conversationId: string): Promise<void> {

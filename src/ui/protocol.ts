@@ -42,6 +42,8 @@ export type PanelCommand =
       startUrl?: string;
       /** The message is a saved shortcut's, for the usage counts. */
       shortcut?: true;
+      /** Draft sync toggle state when starting a new conversation. */
+      synced?: boolean;
     }
   | {
       type: 'queue';
@@ -73,7 +75,9 @@ export type PanelCommand =
   | { type: 'export'; conversationId: string }
   | { type: 'share-tab' | 'unshare-tab'; conversationId: string; tabId: number }
   /** "Screenshot of this tab": taken through the layer, answered with an `attached` event. */
-  | { type: 'screenshot-tab'; tabId: number; conversationId: string | null };
+  | { type: 'screenshot-tab'; tabId: number; conversationId: string | null }
+  | { type: 'set-synced'; conversationId: string; synced: boolean }
+  | { type: 'sync-pull'; conversationId: string };
 
 /** A tool row of the activity block. */
 export interface ToolRow {
@@ -159,6 +163,8 @@ export interface ConversationSummary {
    * that has tabs is opened in its own tab rather than shown in a second panel.
    */
   tabs: number[];
+  synced?: boolean;
+  syncRequired?: boolean;
 }
 
 export interface ScopeTab {
@@ -223,6 +229,7 @@ export type PanelEventBody =
   /** The conversation this panel now shows: its tab's, a new one, or one opened from Recent tasks. */
   | { type: 'bound'; conversationId: string | null }
   | { type: 'export'; conversationId: string; filename: string; markdown: string }
+  | { type: 'sync_status'; status: 'idle' | 'queued' | 'syncing' }
   | { type: 'error'; message: string };
 
 export type PanelEvent = PanelEventBody & { seq: number; conversationId: string | null };
@@ -232,3 +239,12 @@ export type PanelEvent = PanelEventBody & { seq: number; conversationId: string 
  * `{ type: DATA_REQUEST, op: 'delete-all' }`, answered with `{ ok: true }`.
  */
 export const DATA_REQUEST = 'nb.data';
+
+/** Settings → Conversation Sync messages to the background worker. */
+export const SYNC_REQUEST = 'nb:sync-request';
+
+export type SyncRequestOp =
+  | { type: typeof SYNC_REQUEST; op: 'sync-now' }
+  | { type: typeof SYNC_REQUEST; op: 'set-auto-sync-all'; enabled: boolean }
+  | { type: typeof SYNC_REQUEST; op: 'disconnect-folder' }
+  | { type: typeof SYNC_REQUEST; op: 'check-conversation'; conversationId: string };

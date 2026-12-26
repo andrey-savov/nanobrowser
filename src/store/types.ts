@@ -171,6 +171,12 @@ export interface Conversation {
   tabs: number[];
   /** The last run's status, for History's badge. */
   status: RunStatus;
+  synced?: boolean;
+  syncedFilename?: string;
+  syncedAt?: string;
+  syncedFileMtime?: number;
+  syncedHash?: string;
+  syncRequired?: boolean;
 }
 
 export interface QueuedMessage {

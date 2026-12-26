@@ -240,6 +240,34 @@ export const UndoIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** Cloud sync: a cloud outline with opposing sync arrows. */
+export const CloudSyncIcon = ({ syncing = false, className = '', ...p }: IconProps & { syncing?: boolean }) => (
+  <Svg className={`${syncing ? 'nb-sync-pulse ' : ''}${className}`} {...p}>
+    {syncing ? (
+      <>
+        <path d="M6.5 14.5a3.8 3.8 0 0 1-.6-7.5A5.2 5.2 0 0 1 16 5.5a3.9 3.9 0 0 1 .5 7.75" />
+        <line x1="9" y1="14.5" x2="8.5" y2="18.5" strokeWidth={2.2} className="nb-rain-1" />
+        <line x1="12" y1="15.5" x2="11.5" y2="19.5" strokeWidth={2.2} className="nb-rain-2" />
+        <line x1="15" y1="14.5" x2="14.5" y2="18.5" strokeWidth={2.2} className="nb-rain-3" />
+      </>
+    ) : (
+      <>
+        <path d="M7 18a4 4 0 0 1-.7-7.9A5.5 5.5 0 0 1 17 8.5a4.2 4.2 0 0 1 .5 8.35" />
+        <path d="M10.5 14.5v5M10.5 19.5l-2-2M10.5 19.5l2-2" />
+        <path d="M14.5 19.5v-5M14.5 14.5l-2 2M14.5 14.5l2 2" />
+      </>
+    )}
+  </Svg>
+);
+
+/** Refresh: two curved arrows forming a cycle. */
+export const RefreshIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M20 11a8 8 0 0 0-14.5-3M4 4v4h4" />
+    <path d="M4 13a8 8 0 0 0 14.5 3M20 20v-4h-4" />
+  </Svg>
+);
+
 export function LogoMark({ size = 20, className = '' }: { size?: number; className?: string }) {
   return <img src="/icon-128.png" alt="" width={size} height={size} className={`shrink-0 ${className}`} />;
 }

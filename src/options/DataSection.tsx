@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Notice } from '@src/ui/components';
 import { SettingsCard } from './SettingsCard';
+import { ConversationSyncCard } from './ConversationSyncCard';
 import { t } from '@src/ui/i18n';
 import { DATA_REQUEST } from '@src/ui/protocol';
 import { useStorage } from '@src/ui/hooks';
@@ -79,7 +80,7 @@ export function DataSection() {
         title={t('data.usage')}
         description={used === null ? '…' : t('data.usageLine', { used: size(used) })}
       />
-      <SettingsCard title={t('data.conversations')} description={t('data.conversationsHint')} />
+      <ConversationSyncCard />
       <PreviousCard onDeleted={measure} />
       <SettingsCard title={t('data.everything')} description={t('data.everythingHint')} className="flex flex-col gap-2">
         {deleted ? <Notice tone="ok">{t('data.deleted')}</Notice> : null}

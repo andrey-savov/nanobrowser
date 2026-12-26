@@ -24,14 +24,21 @@ import { NoticeCard } from './NoticeCard';
 import { TabBar } from './TabBar';
 import { QueueList, RunBar } from './RunControls';
 import type { MessageKey } from '@src/ui/i18n';
-import type { PanelCommand } from '@src/ui/protocol';
+import { SYNC_REQUEST } from '@src/ui/protocol';
+import type { PanelCommand, SyncRequestOp } from '@src/ui/protocol';
 import en from '@src/ui/locales/en.json';
 import { installTestHook } from './test-hook';
 import type { SavedShortcut } from '@src/store/shortcuts';
+import {
+  DEFAULT_CONVERSATION_SYNC_STATE,
+  conversationSyncStorage,
+  querySyncFolderPermission,
+  requestSyncFolderPermission,
+} from '@src/store/conversation-sync';
 import { DEFAULT_SKILLS_STATE, skillsStorage } from '@src/store/skills';
 import { useShortcuts } from '@src/ui/shortcuts';
 import { AutoNotice } from '@src/ui/auto-notice';
-import { HistoryIcon, LogoMark, NewChatIcon, SettingsIcon } from '@src/ui/icons';
+import { CloudSyncIcon, HistoryIcon, LogoMark, NewChatIcon, SettingsIcon } from '@src/ui/icons';
 import { websiteUrl } from '@src/ui/links';
 
 const NO_PROVIDERS: ProviderConfig[] = [];
@@ -85,6 +92,9 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const shortcuts = useShortcuts();
   const skillsState = useStorage(skillsStorage, DEFAULT_SKILLS_STATE);
+  const syncState = useStorage(conversationSyncStorage, DEFAULT_CONVERSATION_SYNC_STATE);
+  const [draftSyncedOverride, setDraftSyncedOverride] = useState<boolean | null>(null);
+  const draftSynced = draftSyncedOverride ?? syncState.autoSyncAll;
   const [autoNotice, setAutoNotice] = useState(false);
   /** A message held back because it looks like a card number. */
   const [held, setHeld] = useState<string | null>(null);
@@ -162,6 +172,14 @@ export function App() {
 
   useEffect(() => void setLanguage(settings.uiLanguage), [settings.uiLanguage]);
   useEffect(() => applyAppearance(settings), [settings]);
+  useEffect(() => {
+    if (!syncState.folderName || syncState.permissionState === 'granted') return;
+    void querySyncFolderPermission().then(perm => {
+      if (perm === 'granted') {
+        void conversationSyncStorage.set(prev => ({ ...prev, permissionState: 'granted', lastError: null }));
+      }
+    });
+  }, [syncState.folderName, syncState.permissionState]);
 
   useEffect(() => {
     let created: PanelClient | null = null;
@@ -195,6 +213,18 @@ export function App() {
   );
 
   const conversation = state.conversation;
+  useEffect(() => {
+    if (state.conversationId) setDraftSyncedOverride(null);
+  }, [state.conversationId]);
+  useEffect(() => {
+    if (state.conversationId && conversation?.synced) {
+      void chrome.runtime.sendMessage({
+        type: SYNC_REQUEST,
+        op: 'check-conversation',
+        conversationId: state.conversationId,
+      } satisfies SyncRequestOp);
+    }
+  }, [state.conversationId, conversation?.synced]);
   const mode: PermissionMode = conversation?.mode ?? draftMode ?? settings.defaultMode;
   // The conversation's live pair, the draft of a new chat, or one made from the settings. A model that is no longer
   // configured falls back to the default model, then to the first one there is.
@@ -275,6 +305,7 @@ export function App() {
     setConfirmNewChat(false);
     setDraftMode(null);
     setDraftPair(null);
+    setDraftSyncedOverride(null);
     setPendingTabs([]);
     if (client) client.send({ type: 'new-chat', tabId: client.tabId });
   };
@@ -324,6 +355,7 @@ export function App() {
       mode: extra.mode ?? mode,
       model: chosenModel,
       reasoning,
+      ...(!state.conversationId ? { synced: draftSynced } : {}),
       ...(extra.startUrl ? { startUrl: extra.startUrl } : {}),
       ...(extra.shortcut ? { shortcut: true as const } : {}),
     });
@@ -351,6 +383,34 @@ export function App() {
     ? pinned.map(s => ({ key: s.id, label: s.description || `/${s.name}`, title: s.text, run: () => runShortcut(s) }))
     : STARTERS.map(s => ({ key: s.label, label: t(s.label), title: t(s.text), run: () => sendMessage(t(s.text)) }));
   const empty = !state.entries.length && !state.streaming;
+  const isSynced = state.conversationId ? Boolean(conversation?.synced) : draftSynced;
+  const needsSyncPermission = syncState.permissionState !== 'granted';
+
+  const toggleConversationSync = async () => {
+    if (needsSyncPermission) {
+      const perm = await requestSyncFolderPermission();
+      if (perm === 'granted') {
+        void chrome.runtime.sendMessage({ type: SYNC_REQUEST, op: 'sync-now' } satisfies SyncRequestOp);
+      }
+      return;
+    }
+    if (!state.conversationId) {
+      setDraftSyncedOverride(!draftSynced);
+      return;
+    }
+    client?.send({ type: 'set-synced', conversationId: state.conversationId, synced: !conversation?.synced });
+  };
+
+  const pullSync = async () => {
+    if (!state.conversationId || state.syncStatus !== 'idle') return;
+    if (syncState.permissionState === 'prompt') {
+      const perm = await requestSyncFolderPermission();
+      if (perm !== 'granted') return;
+    } else if (syncState.permissionState !== 'granted') {
+      return;
+    }
+    client?.send({ type: 'sync-pull', conversationId: state.conversationId });
+  };
 
   return (
     <div className={`flex h-full flex-col${empty && state.loaded ? ' nb-start' : ''}`}>
@@ -370,6 +430,45 @@ export function App() {
         {/* The title is for screen readers only; the header shows the mark and three buttons. */}
         <h1 className="sr-only">{conversation?.title || t('panel.newChat')}</h1>
         <span className="flex-1" />
+        {syncState.folderName ? (
+          <>
+            <IconButton
+              label={
+                needsSyncPermission ? t('panel.syncPermission') : t(isSynced ? 'panel.syncDisable' : 'panel.syncEnable')
+              }
+              pressed={isSynced}
+              className={
+                needsSyncPermission
+                  ? 'relative text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300'
+                  : isSynced
+                    ? 'bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/20 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300'
+                    : 'text-nb-fg/80 hover:text-nb-fg'
+              }
+              onClick={() => void toggleConversationSync()}>
+              <CloudSyncIcon
+                syncing={
+                  state.syncStatus === 'syncing' || (isSynced && !needsSyncPermission && !conversation?.syncRequired)
+                }
+              />
+              {needsSyncPermission ? (
+                <span className="absolute right-1 top-1 size-1.5 rounded-full bg-amber-500" aria-hidden />
+              ) : null}
+            </IconButton>
+            {conversation?.syncRequired || state.syncStatus !== 'idle' ? (
+              <button
+                type="button"
+                disabled={state.syncStatus !== 'idle'}
+                onClick={() => void pullSync()}
+                className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent disabled:opacity-70 dark:text-amber-300">
+                {state.syncStatus === 'queued'
+                  ? t('panel.syncQueued')
+                  : state.syncStatus === 'syncing'
+                    ? t('panel.syncing')
+                    : t('panel.syncRequired')}
+              </button>
+            ) : null}
+          </>
+        ) : null}
         <IconButton label={t('panel.newChat')} onClick={() => newChat(confirmNewChat)}>
           <NewChatIcon />
         </IconButton>
@@ -465,6 +564,8 @@ export function App() {
         onRename={(id, title) => client?.send({ type: 'rename', conversationId: id, title })}
         agentTabsOnEnd={settings.agentTabsOnEnd}
         onExport={id => client?.send({ type: 'export', conversationId: id })}
+        syncEnabled={Boolean(syncState.folderName)}
+        onToggleSync={(id, synced) => client?.send({ type: 'set-synced', conversationId: id, synced })}
         onDelete={(id, closeAgentTabs, remember) => {
           if (remember) void settingsStorage.set(s => ({ ...s, agentTabsOnEnd: closeAgentTabs ? 'close' : 'keep' }));
           client?.send({ type: 'delete', conversationId: id, closeAgentTabs });
@@ -544,6 +645,7 @@ export function App() {
                         mode,
                         model,
                         reasoning,
+                        ...(!state.conversationId ? { synced: draftSynced } : {}),
                       });
                   }}>
                   {t('composer.sendAnyway')}
@@ -595,6 +697,8 @@ function IconButton({
   label,
   title,
   disabled,
+  pressed,
+  className = '',
   onClick,
   children,
 }: {
@@ -602,6 +706,8 @@ function IconButton({
   /** The tooltip, when it says more than the label. */
   title?: string;
   disabled?: boolean;
+  pressed?: boolean;
+  className?: string;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -610,8 +716,9 @@ function IconButton({
       type="button"
       title={title ?? label}
       aria-label={label}
+      aria-pressed={pressed}
       disabled={disabled}
-      className="flex size-7 items-center justify-center rounded-lg text-nb-muted transition-colors hover:bg-nb-surface hover:text-nb-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-nb-muted"
+      className={`flex size-7 items-center justify-center rounded-lg text-nb-muted transition-colors hover:bg-nb-surface hover:text-nb-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-nb-muted ${className}`}
       onClick={onClick}>
       {children}
     </button>

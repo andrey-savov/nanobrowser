@@ -5,7 +5,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
 import type { ConversationSummary } from '@src/ui/protocol';
 import { currentLanguage, t } from '@src/ui/i18n';
-import { CloseIcon, DownloadIcon, PencilIcon, TrashIcon } from '@src/ui/icons';
+import { CloseIcon, CloudSyncIcon, DownloadIcon, PencilIcon, TrashIcon } from '@src/ui/icons';
 
 export function HistoryDrawer({
   open,
@@ -18,6 +18,8 @@ export function HistoryDrawer({
   onDelete,
   onExport,
   agentTabsOnEnd,
+  syncEnabled,
+  onToggleSync,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -30,6 +32,8 @@ export function HistoryDrawer({
   /** Export as Markdown. */
   onExport: (id: string) => void;
   agentTabsOnEnd: 'ask' | 'close' | 'keep';
+  syncEnabled?: boolean;
+  onToggleSync?: (id: string, synced: boolean) => void;
 }) {
   const [query, setQuery] = useState('');
   useEffect(() => {
@@ -77,6 +81,8 @@ export function HistoryDrawer({
                 agentTabsOnEnd={agentTabsOnEnd}
                 onDelete={(close, remember) => onDelete(item.id, close, remember)}
                 onExport={() => onExport(item.id)}
+                syncEnabled={syncEnabled}
+                onToggleSync={onToggleSync ? synced => onToggleSync(item.id, synced) : undefined}
               />
             ))}
           </ul>
@@ -118,6 +124,8 @@ function HistoryRow({
   onDelete,
   onExport,
   agentTabsOnEnd,
+  syncEnabled,
+  onToggleSync,
 }: {
   item: ConversationSummary;
   current: boolean;
@@ -126,6 +134,8 @@ function HistoryRow({
   onDelete: (closeAgentTabs: boolean, remember: boolean) => void;
   onExport: () => void;
   agentTabsOnEnd: 'ask' | 'close' | 'keep';
+  syncEnabled?: boolean;
+  onToggleSync?: (synced: boolean) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -174,10 +184,29 @@ function HistoryRow({
         title={new Date(item.updatedAt).toLocaleString()}
         aria-current={current || undefined}
         onClick={onOpen}>
-        <span className="w-full truncate text-[15px] text-nb-fg">{item.title || t('history.untitled')}</span>
-        <span className="text-[13px] text-nb-muted">
+        <span className="flex w-full items-center gap-1.5 text-[15px] text-nb-fg">
+          {item.synced ? (
+            <CloudSyncIcon
+              size={14}
+              className={
+                item.syncRequired
+                  ? 'shrink-0 text-amber-600 dark:text-amber-400'
+                  : 'shrink-0 text-emerald-600 dark:text-emerald-400'
+              }
+            />
+          ) : null}
+          <span className="min-w-0 truncate">{item.title || t('history.untitled')}</span>
+        </span>
+        <span className="flex items-center gap-1 text-[13px] text-nb-muted">
           {day(item.updatedAt)}
           {status ? <span className={statusClass(item.status)}> · {status}</span> : null}
+          {item.synced ? (
+            item.syncRequired ? (
+              <span className="text-amber-700 dark:text-amber-300"> · {t('history.syncRequired')}</span>
+            ) : (
+              <span> · {t('history.synced')}</span>
+            )
+          ) : null}
         </span>
       </button>
       {confirming && item.agentTabs > 0 && agentTabsOnEnd === 'ask' ? (
@@ -236,6 +265,17 @@ function HistoryRow({
             onClick={onExport}>
             <DownloadIcon size={14} />
           </button>
+          {syncEnabled && onToggleSync ? (
+            <button
+              type="button"
+              className={`rounded-md p-1 hover:bg-nb-surface ${item.synced ? 'text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300' : 'text-nb-fg/80 hover:text-nb-fg'}`}
+              aria-label={t(item.synced ? 'history.unsync' : 'history.sync')}
+              aria-pressed={Boolean(item.synced)}
+              title={t(item.synced ? 'history.unsync' : 'history.sync')}
+              onClick={() => onToggleSync(!item.synced)}>
+              <CloudSyncIcon size={14} />
+            </button>
+          ) : null}
           <button
             type="button"
             className="rounded-md p-1 hover:bg-nb-surface hover:text-nb-fg"

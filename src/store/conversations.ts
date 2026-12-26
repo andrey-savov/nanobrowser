@@ -33,20 +33,35 @@ function current(record: Conversation): Conversation {
 }
 
 export async function createConversation(init: {
+  id?: string;
   mode: PermissionMode;
   title?: string;
   tabs?: number[];
+  createdAt?: string;
+  updatedAt?: string;
+  synced?: boolean;
+  syncedFilename?: string;
+  syncedAt?: string;
+  syncedFileMtime?: number;
+  syncedHash?: string;
+  syncRequired?: boolean;
 }): Promise<Conversation> {
   const at = now();
   const conversation: Conversation = {
-    id: newId(),
+    id: init.id ?? newId(),
     title: init.title ?? '',
-    createdAt: at,
-    updatedAt: at,
+    createdAt: init.createdAt ?? at,
+    updatedAt: init.updatedAt ?? at,
     leafId: null,
     mode: init.mode,
     tabs: init.tabs ?? [],
     status: 'idle',
+    ...(init.synced !== undefined ? { synced: init.synced } : {}),
+    ...(init.syncedFilename !== undefined ? { syncedFilename: init.syncedFilename } : {}),
+    ...(init.syncedAt !== undefined ? { syncedAt: init.syncedAt } : {}),
+    ...(init.syncedFileMtime !== undefined ? { syncedFileMtime: init.syncedFileMtime } : {}),
+    ...(init.syncedHash !== undefined ? { syncedHash: init.syncedHash } : {}),
+    ...(init.syncRequired !== undefined ? { syncRequired: init.syncRequired } : {}),
   };
   await (await db()).put('conversations', conversation);
   return conversation;
@@ -126,6 +141,54 @@ export async function appendEntry<T extends EntryBody>(
 /** Replaces an entry in place (used for entries that are updated as they complete, never for messages sent). */
 export async function putEntry(entry: Entry): Promise<void> {
   await (await db()).put('entries', entry);
+}
+
+/**
+ * Atomically replaces all entries for a conversation in a single transaction, chaining `parentId` from `null` to
+ * the last inserted entry (`leafId`), and updates the conversation record.
+ */
+export async function replaceConversationEntries(
+  conversationId: string,
+  bodies: Array<{ body: EntryBody; at?: string }>,
+  patch?: Partial<Omit<Conversation, 'id' | 'createdAt'>>,
+): Promise<Conversation | undefined> {
+  const database = await db();
+  const tx = database.transaction(['conversations', 'entries'], 'readwrite');
+  const conversations = tx.objectStore('conversations');
+  const entries = tx.objectStore('entries');
+  const conversation = await conversations.get(conversationId);
+  if (!conversation) {
+    await tx.done;
+    return undefined;
+  }
+
+  const existingKeys = await entries.index('conversationId').getAllKeys(conversationId);
+  for (const key of existingKeys) {
+    await entries.delete(key);
+  }
+
+  let parentId: string | null = null;
+  for (const item of bodies) {
+    const entry = {
+      ...item.body,
+      id: newId(),
+      parentId,
+      conversationId,
+      at: item.at ?? now(),
+    } as Entry;
+    await entries.put(entry);
+    parentId = entry.id;
+  }
+
+  const next: Conversation = {
+    ...current(conversation),
+    ...patch,
+    leafId: parentId,
+    updatedAt: patch?.updatedAt ?? now(),
+  };
+  await conversations.put(next);
+  await tx.done;
+  return next;
 }
 
 export async function getEntries(conversationId: string): Promise<Entry[]> {

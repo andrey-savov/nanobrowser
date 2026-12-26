@@ -7,7 +7,7 @@ import { listenForSelections } from './selection';
 import { upgradeFromOldVersion } from './upgrade';
 import { openWhatsNew } from '@src/store/whats-new';
 import { WHATS_NEW, releaseOf } from '@src/ui/whats-new';
-import { DATA_REQUEST } from '@src/ui/protocol';
+import { DATA_REQUEST, SYNC_REQUEST } from '@src/ui/protocol';
 
 export const runManager = new RunManager();
 listenForPanels(runManager);
@@ -30,16 +30,38 @@ chrome.runtime.onInstalled.addListener(details => {
 });
 // Settings → Data → Delete everything goes through the RunManager, which stops running tasks first.
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
-  const m = message as { type?: string; op?: 'delete-all' };
-  if (m?.type !== DATA_REQUEST || sender.id !== chrome.runtime.id) return;
-  const done = m.op === 'delete-all' ? runManager.deleteAll() : Promise.reject(new Error('unknown request'));
-  done.then(
-    () => reply({ ok: true }),
-    error => reply({ ok: false, error: String(error) }),
-  );
-  return true;
+  if (sender.id !== chrome.runtime.id) return;
+  const m = message as { type?: string; op?: string; enabled?: boolean; conversationId?: string };
+  if (m?.type === DATA_REQUEST) {
+    const done = m.op === 'delete-all' ? runManager.deleteAll() : Promise.reject(new Error('unknown request'));
+    done.then(
+      () => reply({ ok: true }),
+      error => reply({ ok: false, error: String(error) }),
+    );
+    return true;
+  }
+  if (m?.type === SYNC_REQUEST) {
+    const sync = runManager.syncManager;
+    const done =
+      m.op === 'sync-now'
+        ? sync.syncNow()
+        : m.op === 'set-auto-sync-all'
+          ? sync.setAutoSyncAll(Boolean(m.enabled))
+          : m.op === 'disconnect-folder'
+            ? sync.disconnectFolder()
+            : m.op === 'check-conversation' && typeof m.conversationId === 'string'
+              ? sync.checkConversation(m.conversationId)
+              : Promise.reject(new Error('unknown sync request'));
+    done.then(
+      result => reply({ ok: true, result }),
+      error => reply({ ok: false, error: String(error) }),
+    );
+    return true;
+  }
+  return undefined;
 });
 chrome.alarms?.onAlarm.addListener(() => undefined);
 void runManager.restore().catch(error => console.error('[runs] restore failed', error));
+void runManager.syncManager.restore().catch(error => console.error('[sync] restore failed', error));
 // An update from the old Nanobrowser: its data is moved on the first start that finds it, whenever that comes.
 void upgradeFromOldVersion().catch(error => console.error('[upgrade] move failed', error));

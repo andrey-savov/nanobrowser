@@ -34,6 +34,7 @@ export interface PanelState {
   attached: Array<{ ref: AttachmentRef; preview?: string }>;
   /** Selections sent with "Ask Nanobrowser about this", oldest first; the app takes them. */
   selections: Array<{ text: string; url: string; title: string }>;
+  syncStatus: 'idle' | 'queued' | 'syncing';
 }
 
 export const INITIAL: PanelState = {
@@ -52,6 +53,7 @@ export const INITIAL: PanelState = {
   tabs: [],
   attached: [],
   selections: [],
+  syncStatus: 'idle',
 };
 
 function upsert(entries: DisplayEntry[], entry: DisplayEntry): DisplayEntry[] {
@@ -92,6 +94,7 @@ export function reduce(state: PanelState, event: PanelEvent): PanelState {
         prompts: event.prompts,
         streaming: event.streaming ?? null,
         error: null,
+        syncStatus: state.conversationId === (event.conversation?.id ?? null) ? state.syncStatus : 'idle',
       };
     case 'message_start':
       return { ...state, streaming: { id: event.id, text: '' } };
@@ -131,6 +134,10 @@ export function reduce(state: PanelState, event: PanelEvent): PanelState {
       return { ...state, selections: [...state.selections, { text: event.text, url: event.url, title: event.title }] };
     case 'attached':
       return { ...state, attached: [...state.attached, { ref: event.ref, preview: event.preview }] };
+    case 'sync_status':
+      return event.conversationId === null || event.conversationId === state.conversationId
+        ? { ...state, syncStatus: event.status }
+        : state;
     default:
       return state;
   }

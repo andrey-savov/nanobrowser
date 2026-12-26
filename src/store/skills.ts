@@ -4,6 +4,7 @@ import { db } from './db';
 import { createStorage } from './storage';
 
 export const SKILLS_STORAGE_KEY = 'nb.skills';
+export const SKILLS_SUBDIR = 'skills';
 export const SKILLS_HANDLE_ID = 'skills-folder';
 
 /** Maximum number of skills loaded from a folder. */
@@ -207,6 +208,12 @@ async function ensureFolderPermission(
   );
 }
 
+/** Resolves `<root>/skills/` for skill storage so the same parent folder can be shared with conversations. */
+async function getSkillsSubdir(root: FileSystemDirectoryHandle, create: boolean): Promise<FileSystemDirectoryHandle> {
+  if (typeof root.getDirectoryHandle !== 'function') return root;
+  return root.getDirectoryHandle(SKILLS_SUBDIR, { create });
+}
+
 /**
  * Syncs skills from the given directory handle (or the stored handle in IndexedDB) into `skillsStorage`.
  */
@@ -216,7 +223,8 @@ export async function syncSkillsFolder(handle?: FileSystemDirectoryHandle): Prom
     throw new Error('No skills folder is connected.');
   }
   await ensureFolderPermission(target, 'readwrite');
-  const { skills, truncated } = await scanSkillsDirectory(target);
+  const skillsDir = await getSkillsSubdir(target, true);
+  const { skills, truncated } = await scanSkillsDirectory(skillsDir);
   const next: SkillsState = {
     folderName: target.name,
     syncedAt: new Date().toISOString(),
@@ -306,8 +314,10 @@ export async function saveSkillToFolder(
   const markdown = formatSkillMarkdown(name, description, content);
   const now = Date.now();
 
+  let skillsDir: FileSystemDirectoryHandle;
   try {
-    const fileHandle = await target.getFileHandle(fileName, { create: true });
+    skillsDir = await getSkillsSubdir(target, true);
+    const fileHandle = await skillsDir.getFileHandle(fileName, { create: true });
     const writable = await fileHandle.createWritable();
     await writable.write(markdown);
     await writable.close();
@@ -322,8 +332,8 @@ export async function saveSkillToFolder(
   const savedSkill = parseSkillMarkdown(markdown, fileName, now);
   const syncedAt = new Date(now).toISOString();
 
-  if (typeof target.values === 'function') {
-    const { skills, truncated } = await scanSkillsDirectory(target);
+  if (typeof skillsDir.values === 'function') {
+    const { skills, truncated } = await scanSkillsDirectory(skillsDir);
     await skillsStorage.set({
       folderName: target.name,
       syncedAt,
