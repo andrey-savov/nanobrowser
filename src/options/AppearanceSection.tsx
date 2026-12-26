@@ -8,13 +8,7 @@ import { useStorage } from '@src/ui/hooks';
 import { t } from '@src/ui/i18n';
 import { MonitorIcon, MoonIcon, SunIcon, UndoIcon } from '@src/ui/icons';
 import { LANGUAGE_NAMES } from '@src/ui/language';
-import {
-  DARK_PRESETS,
-  FONT_SIZES,
-  LIGHT_PRESETS,
-  effectiveSchemeColors,
-  isValidHex,
-} from '@src/ui/theme';
+import { DARK_PRESETS, FONT_SIZES, LIGHT_PRESETS, effectiveSchemeColors, isValidHex } from '@src/ui/theme';
 import type { ThemePreset } from '@src/ui/theme';
 import { SettingsCard, SettingsRow } from './SettingsCard';
 
@@ -171,7 +165,11 @@ function ThemeSchemeCard({
   );
 }
 
-const THEME_OPTIONS: Array<{ value: Theme; labelKey: 'theme.system' | 'theme.light' | 'theme.dark'; Icon: typeof SunIcon }> = [
+const THEME_OPTIONS: Array<{
+  value: Theme;
+  labelKey: 'theme.system' | 'theme.light' | 'theme.dark';
+  Icon: typeof SunIcon;
+}> = [
   { value: 'system', labelKey: 'theme.system', Icon: MonitorIcon },
   { value: 'light', labelKey: 'theme.light', Icon: SunIcon },
   { value: 'dark', labelKey: 'theme.dark', Icon: MoonIcon },

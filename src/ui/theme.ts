@@ -15,7 +15,13 @@ export interface ThemePreset {
 
 export const LIGHT_PRESETS: readonly ThemePreset[] = [
   { id: 'default-light', label: 'Default Light', background: '#FFFFFF', foreground: '#0F1B2D', accent: '#0073DC' },
-  { id: 'antigravity-light', label: 'Antigravity Light', background: '#FFFFFF', foreground: '#0A0A0C', accent: '#2F75C3' },
+  {
+    id: 'antigravity-light',
+    label: 'Antigravity Light',
+    background: '#FFFFFF',
+    foreground: '#0A0A0C',
+    accent: '#2F75C3',
+  },
   { id: 'paper', label: 'Paper', background: '#FBF7F0', foreground: '#26231E', accent: '#B45309' },
   { id: 'solarized-light', label: 'Solarized Light', background: '#FDF6E3', foreground: '#586E75', accent: '#268BD2' },
 ];
@@ -102,8 +108,10 @@ export function effectiveSchemeColors(
   config?: Partial<ThemePaletteConfig>,
 ): { preset: ThemePreset; background: string; foreground: string; accent: string } {
   const preset = presetFor(dark, config?.preset ?? (dark ? 'default-dark' : 'default-light'));
-  const background = config?.background && isValidHex(config.background) ? config.background.trim().toUpperCase() : preset.background;
-  const foreground = config?.foreground && isValidHex(config.foreground) ? config.foreground.trim().toUpperCase() : preset.foreground;
+  const background =
+    config?.background && isValidHex(config.background) ? config.background.trim().toUpperCase() : preset.background;
+  const foreground =
+    config?.foreground && isValidHex(config.foreground) ? config.foreground.trim().toUpperCase() : preset.foreground;
   const accent = config?.accent && isValidHex(config.accent) ? config.accent.trim().toUpperCase() : preset.accent;
   return { preset, background, foreground, accent };
 }

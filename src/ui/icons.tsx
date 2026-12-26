@@ -250,9 +250,7 @@ export function Logo({ height = 28, className = '' }: { height?: number; classNa
   return (
     <span className={`inline-flex shrink-0 items-center gap-2 ${className}`}>
       <LogoMark size={height} />
-      <span
-        className="font-sans font-bold leading-none tracking-tight"
-        style={{ fontSize }}>
+      <span className="font-sans font-bold leading-none tracking-tight" style={{ fontSize }}>
         <span className="text-[#0073DC]">Nano</span>
         <span className="text-[#19C2FF]">browser</span>
       </span>
