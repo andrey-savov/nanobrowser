@@ -244,7 +244,7 @@ export function LogoMark({ size = 20, className = '' }: { size?: number; classNa
   return <img src="/icon-128.png" alt="" width={size} height={size} className={`shrink-0 ${className}`} />;
 }
 
-/** The brand's horizontal logo: the extension icon (with the `+` badge) and the two-tone "Nanobrowser" wordmark. */
+/** The brand's horizontal logo: the extension icon (with the `+` badge) and the "NanobrowserPlus" wordmark. */
 export function Logo({ height = 28, className = '' }: { height?: number; className?: string }) {
   const fontSize = Math.round(height * 0.72);
   return (
@@ -253,6 +253,7 @@ export function Logo({ height = 28, className = '' }: { height?: number; classNa
       <span className="font-sans font-bold leading-none tracking-tight" style={{ fontSize }}>
         <span className="text-[#0073DC]">Nano</span>
         <span className="text-[#19C2FF]">browser</span>
+        <span className="italic text-[#0073DC]">Plus</span>
       </span>
     </span>
   );
