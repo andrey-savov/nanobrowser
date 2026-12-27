@@ -2,6 +2,6 @@
 blank_issues_enabled: false
 
 contact_links:
-  - name: GitHub Discussions
-    url: https://github.com/nanobrowser/nanobrowser/discussions
-    about: For questions and discussions that don't belong in issues, please use our Discussions forum.
+  - name: GitHub Issues
+    url: https://github.com/andrey-savov/nanobrowser-plus/issues
+    about: Report bugs or request features for NanobrowserPlus here.

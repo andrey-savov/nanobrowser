@@ -4,7 +4,7 @@ This file provides guidance to AI coding assistants (e.g., Claude Code, GitHub C
 
 ## Project Overview
 
-This repository is the next version of Nanobrowser, an AI web automation Chrome extension, rebuilt from the ground up. It has two parts:
+This repository is **NanobrowserPlus** (`andrey-savov/nanobrowser-plus`), a privacy-first fork of [nanobrowser/nanobrowser](https://github.com/nanobrowser/nanobrowser), an AI web automation Chrome/Edge extension rebuilt from the ground up. It has two parts:
 
 - **The browser control layer**: a deterministic layer that observes a page, acts on it, and reports what happened. It is part of the extension, and its client is the extension's own agent, in-process.
 - **The extension** that end users run: the side panel, the one agent that works in it, model providers, and the features around them. It sits on top of the layer.
@@ -12,7 +12,7 @@ This repository is the next version of Nanobrowser, an AI web automation Chrome 
 ## Scope
 
 - **Built and maintained:** the browser control layer, a simple Chrome extension for testing it by hand (the test panel), fixture pages, unit tests, and the automated checks.
-- **Built and maintained:** the extension. Its first release has a side panel per tab, one agent loop, model providers through the Vercel AI SDK, the permission modes, shortcuts, attachments (images and text), upload into pages, saved files, skills from a local folder (see Skills, below), optional two-way Markdown conversation sync to a local folder, voice input through OpenAI's or Gemini's voice model, three UI languages (English, Simplified Chinese, Traditional Chinese), a glowing border on the pages the agent works on (with a switch in Settings), anonymous analytics (a daily count of users and usage counts, both on until the user turns them off) with no identifier, and a card that asks a user who uses it often to rate it in the store.
+- **Built and maintained:** the extension. It has a side panel per tab, one agent loop, model providers through the Vercel AI SDK (including AWS Bedrock and prompt-cache checkpoints), configurable Appearance & theme presets (`Settings → Appearance`), the permission modes, optional built-in Chrome DevTools (`eval`/`devtools`) and Streamable HTTP MCP server integration (`Settings → Permissions`), shortcuts, attachments (images and text), upload into pages, saved files, skills from `<folder>/skills/` (see Skills, below), optional two-way Markdown conversation sync in `<folder>/conversations/` (with LLM conflict resolution), voice input through OpenAI's or Gemini's voice model, three UI languages (English, Simplified Chinese, Traditional Chinese), a glowing border on the pages the agent works on (with a switch in Settings), and zero telemetry or analytics.
 - **Not in the first release:** for example site notes, saved memory, the in-page Stop pill, PDF and Office parsing, the text tool-call parser, scheduled tasks. Do not add any of these unless asked.
 - **Not in scope:** an MCP bridge, browsers other than Chrome and Edge, a planner and navigator design, several cooperating agents.
 
@@ -63,9 +63,9 @@ For the agent and the extension:
 A skill is a Markdown file of instructions the user keeps in a local folder. The rules:
 
 - **The user owns the folder.** It is chosen in Settings → Memory through the File System Access API; the directory handle is kept in IndexedDB and the parsed skills are cached in `chrome.storage.local` (`nb.skills`) so the worker can read them without the settings page open. Nothing is uploaded; skills leave the browser only as part of the prompt sent to the user's model provider.
-- **What is loaded.** `*.md` at the folder's root and `SKILL.md` one or two folders down, hidden entries skipped, with optional YAML front matter (`name`, `description`). Loading is bounded: at most 20 skills, 4,000 characters each and 24,000 in all; anything left out sets `truncated` and the settings page says so.
+- **What is loaded.** Inside `<folder>/skills/`, `*.md` at depth 0 and `SKILL.md` one or two folders down, hidden entries skipped, with optional YAML front matter (`name`, `description`). Using the `skills/` subfolder allows the same parent folder to be shared safely with `<folder>/conversations/`. Loading is bounded: at most 20 skills, 4,000 characters each and 24,000 in all; anything left out sets `truncated` and the settings page says so.
 - **How the agent sees them.** Every loaded skill goes into the system prompt inside a `<skills>` block, with any closing tag in the text defused. Skills are treated as the user's own instructions, so only the user's folder or a `save_skill` call can add one; page content keeps its page-content boundaries and is never loaded as a skill.
-- **`save_skill`** is an agent tool, offered to every model like the other agent tools. It writes one `.md` file, with a name sanitized to a single path segment, into the root of the configured folder and syncs the folder again. It fails with a typed error (`no_folder`, `permission_denied`, `invalid_input`, `write_failed`) and never asks for folder permission on its own; the user grants write access in Settings.
+- **`save_skill`** is an agent tool, offered to every model like the other agent tools. It writes one `.md` file, with a name sanitized to a single path segment, into `<folder>/skills/` and syncs the folder again. It fails with a typed error (`no_folder`, `permission_denied`, `invalid_input`, `write_failed`) and never asks for folder permission on its own; the user grants write access in Settings.
 - **Slash commands.** The side panel's `/` launcher lists the loaded skills after the shortcuts; picking one sends a message asking the agent to use that skill. A skill is never run outside a conversation the user started.
 - The code is in `src/store/skills.ts` (folder, scan, save), `src/agent/save-skill.ts` (the tool), `src/agent/prompt.ts` (the `<skills>` block), `src/options/SkillsCard.tsx` and `src/side-panel/Composer.tsx`.
 
@@ -83,7 +83,7 @@ A skill is a Markdown file of instructions the user keeps in a local folder. The
 - `fixtures/` - Static test pages for the layer's and the extension's scenario sets, the fixture server (with a fake OpenAI-compatible model) and `autorun.mjs`
 - `README.md`, `CONTRIBUTING.md`, `PRIVACY.md`, `SECURITY.md`, `LICENSE`, `.github/` - The project's pages for users and contributors, the issue templates, the CI workflow and the file guard (`.github/workflows/`), which fails a pull request that changes a file only the maintainer changes. `PRIVACY.md` says what data leaves the browser and where it goes; a change to that updates it
 - `AGENTS.md` - This file; `CLAUDE.md` is a link to it
-- `.env.example` - The PostHog key and host a production build reads; with both set it sends analytics, and development and autorun builds never send to PostHog
+- `scripts/check-no-telemetry.mjs` & `.semgrep/privacy.yml` - Automated CI guards blocking telemetry, tracking parameters, attribution headers, and unauthorized `fetch()` calls
 
 The extension:
 
@@ -93,7 +93,7 @@ The extension:
 - `src/extension/` - Wiring in the worker: RunManager, PromptBroker, permissions, TabScope, downloads, notifications, conversation sync (`src/extension/conversation-sync.ts`)
 - `src/ui/` - Shared components, theme, the i18n runtime and the catalogues (`locales/`: English, Simplified and Traditional Chinese)
 - `src/side-panel/` - The chat UI
-- `src/options/` - The settings UI (including `ConversationSyncCard`)
+- `src/options/` - The settings UI (including `AppearanceSection` and `ConversationSyncCard`)
 
 **Import rules:**
 
@@ -111,7 +111,7 @@ pnpm 10.34.7 is pinned in `package.json` (`packageManager`). If the global `pnpm
 - `pnpm install` - Install dependencies (also runs `wxt prepare`)
 - `pnpm dev` - WXT development mode; load `dist/` unpacked in Chrome
 - `pnpm build` - Build the Chrome MV3 extension into `dist/`
-- `pnpm zip` - Build, then pack `dist/` into `dist-zip/nanobrowser-<version>.zip` (source maps left out) for a release or the Chrome Web Store
+- `pnpm zip` - Build, then pack `dist/` into `dist-zip/nanobrowserplus-<version>.zip` (source maps left out) for a release
 - `pnpm type-check` - TypeScript type checking
 - `pnpm lint` - ESLint, including the import rules: the layer's (`src/browser-control/`) and the extension's (Import rules, above)
 - `pnpm test` - Unit tests (Vitest); tests live in `__tests__/` folders under `src/`
@@ -121,7 +121,7 @@ pnpm 10.34.7 is pinned in `package.json` (`packageManager`). If the global `pnpm
 - `pnpm clean-chrome` - Ask, then remove the whole `~/.cache/puppeteer` (shared with other projects that use Puppeteer; they download their browser again)
 - `pnpm autorun <check>[,<check>...] [--args <json>] [--scale <n>] [--product-permissions]` - Build an autorun copy of the extension into `.output/autorun`, start the fixture server and Chrome for Testing (headless, plain process, no external CDP, `--use-mock-keychain`), run the named checks in the extension and print the reports. `--scale 2` runs Chrome with that device scale factor, as on a Retina display. The autorun copy requires the Chrome permissions the product only asks for (tab groups, notifications, downloads); `--product-permissions` builds with the product's permission lists into `.output/autorun-product`, for the `without-permissions` check. `pnpm autorun permission-warnings` checks that the product's manifest adds no install warning to the old version's; run it before every release. Results go to `fixtures/.results/` (ignored by git)
 
-CI (`.github/workflows/ci.yml`) runs `prettier --check`, `pnpm lint`, `pnpm type-check`, `pnpm test` and `pnpm build` on every push and pull request, on Ubuntu with the newest Node 24 and the pinned pnpm. Its actions are pinned to a commit, and its token can only read. The browser checks (`pnpm autorun`) and the checks that call real models (the evaluations, the model smoke run) are not in CI: they are run by hand, before a merge that touches what they cover and before a release. The file guard (`.github/workflows/file-guard.yml`) is the other required check on a pull request: it fails one that changes a path on its deny list (the files tools run or load on their own, and the other files only the maintainer changes) or a path with unusual characters, or 300 files or more, and it never checks out the pull request's code. `CONTRIBUTING.md` says in words which files a pull request may not change. CI runs on a pull request from a fork once a maintainer approves the run.
+CI (`.github/workflows/ci.yml`) runs `prettier --check`, `pnpm lint`, `node scripts/check-no-telemetry.mjs`, `pnpm type-check`, `pnpm test`, `pnpm build`, and PR Dependency Review on every push and pull request, alongside `.github/workflows/codeql.yml` and `.github/workflows/semgrep.yml`. The browser checks (`pnpm autorun`) and the checks that call real models (the evaluations, the model smoke run) are not in CI: they are run by hand, before a merge that touches what they cover and before a release.
 
 The extension's dependencies: `ai` with `@ai-sdk/anthropic`, `@ai-sdk/google`, `@ai-sdk/openai` and `@ai-sdk/amazon-bedrock`, `aws4fetch` (signing for Bedrock's model list), `idb`, `react-markdown` with `rehype-sanitize` and `remark-gfm`, and `@radix-ui/react-dialog`; `fake-indexeddb` is a development dependency for the store tests. Any other dependency is proposed in a pull request that changes only `dependencies` or `devDependencies` in `package.json`, with the lockfile `pnpm install` writes, as `CONTRIBUTING.md` says, and the maintainers decide. Settings → About lists them with their licences, and a unit test keeps that list equal to `package.json`.
 

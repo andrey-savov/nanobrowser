@@ -1,17 +1,17 @@
 {
   "extName": {
-    "message": "Nanobrowser"
+    "message": "NanobrowserPlus"
   },
   "extDescription": {
     "message": "在你的瀏覽器中工作的 AI 代理程式，位於頁面旁的側邊面板中"
   },
   "actionTitle": {
-    "message": "開啟 Nanobrowser"
+    "message": "開啟 NanobrowserPlus"
   },
   "commandOpenPanel": {
-    "message": "開啟 Nanobrowser 側邊面板"
+    "message": "開啟 NanobrowserPlus 側邊面板"
   },
   "menuAskAboutSelection": {
-    "message": "向 Nanobrowser 詢問這段內容"
+    "message": "向 NanobrowserPlus 詢問這段內容"
   }
 }

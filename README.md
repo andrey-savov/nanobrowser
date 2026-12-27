@@ -1,28 +1,32 @@
 # NanobrowserPlus
 
-A privacy-first, power-user Chrome/Edge AI browser agent built for direct page modification, vision-guided coordinate clicking, cloud-synced local skills, and prompt-cache efficiency—with zero in-app nudges or telemetry in local builds.
+A privacy-first, power-user Chrome/Edge AI browser agent built for direct page modification, vision-guided coordinate clicking, shared-folder local skills and two-way Markdown conversation sync, rich theme customization, and prompt-cache efficiency—with **zero telemetry, zero analytics, and zero in-app nudges**.
 
 ## Core Capabilities
 
+- **Two-Way Markdown Conversation Sync (with LLM Conflict Resolution)**:
+  - Connect any local or cloud-synced folder (OneDrive, Google Drive, Dropbox, iCloud, or an Obsidian vault) under **Settings → Data → Conversation Sync**.
+  - Sync select conversations via the Side Panel's cloud button (or Recent Tasks), or flip **Sync all conversations** to automatically sync every chat to `<folder>/conversations/<YYYY-MM-DD>-<slug>-<shortId>.md` with per-turn `Page: <url>` metadata.
+  - **Desync** at any time to remove a conversation's `.md` file from the synced folder while keeping the conversation intact in browser storage.
+  - **Cross-browser updates & LLM merge**: Checks timestamps when opening a chat from History and on every turn. When a synced `.md` file has newer external edits, a clickable **`Sync required`** pill appears next to the animated raining cloud icon to pull and chronologically merge changes (using a tool-less, boundary-wrapped LLM merge when histories diverge).
+- **Local Skills Folder (Shared Parent Folder Support)**:
+  - Connect the same root folder (or a separate folder) under **Settings → Memory → Skills Folder**; skills live cleanly under `<folder>/skills/` alongside `<folder>/conversations/`.
+  - Scans `*.md` and nested `*/SKILL.md` files (with optional YAML frontmatter for `name` and `description`), caches them in `chrome.storage.local` for the background worker, exposes them via `/` slash commands and `save_skill`, and injects them into `<skills>...</skills>`.
 - **Chrome DevTools & External MCP Integration**:
-  - **Built-in DevTools (`eval` & `devtools` CDP)**: Opt-in toggle under **Settings → Permissions** that exposes `Runtime.evaluate` and raw Chrome DevTools Protocol (`devtools`) commands to the agent so it can inspect and modify DOM, CSS, and page state directly on the active tab.
-  - **External MCP Servers (Streamable HTTP)**: Connect any Streamable HTTP JSON-RPC 2.0 MCP server (such as a local `chrome-devtools-mcp` bridge) under **Settings → Permissions**. Supports one-click tool discovery (`initialize` + `tools/list`), enable/disable per server, and automatic `mcp__<server>__<tool>` registration in the agent loop.
+  - **Built-in DevTools (`eval` & `devtools` CDP)**: Opt-in toggle under **Settings → Permissions** exposing `Runtime.evaluate` and raw Chrome DevTools Protocol (`devtools`) commands to inspect and modify DOM, CSS, and page state on the active tab.
+  - **External MCP Servers (Streamable HTTP)**: Connect Streamable HTTP JSON-RPC 2.0 MCP servers under **Settings → Permissions** with one-click tool discovery (`initialize` + `tools/list`), per-server toggles, and `mcp__<server>__<tool>` registration.
 - **Vision Coordinate Clicking (`{x, y}`)**:
-  - Full coordinate-based clicking gated by the `vision` browser-control capability (enabled by default in agent sessions).
-  - Uses CDP `DOM.getNodeForLocation` hit-testing before dispatching `Input.dispatchMouseEvent` at the exact requested `{x, y}` viewport coordinates, preserving all safety gates (secret fields, payment/grant handovers, and sensitive-action confirmations).
-- **Local Skills Folder (OneDrive / Google Drive Compatible)**:
-  - Pick any local folder under **Settings → Memory → Skills Folder** via the File System Access API (`showDirectoryPicker`), including cloud-synced folders like OneDrive or Google Drive.
-  - Scans root `*.md` and nested `*/SKILL.md` files (with optional YAML frontmatter for `name` and `description`), persists the directory handle in IndexedDB, caches synced skills in `chrome.storage.local` for the background service worker, and injects their manifests into every session's system prompt inside `<skills>...</skills>`.
+  - Coordinate-based clicking gated by the `vision` browser-control capability, using CDP `DOM.getNodeForLocation` hit-testing before `Input.dispatchMouseEvent` while preserving all secret/payment/confirmation safety gates.
 - **Prompt-Cache-Friendly LLM Architecture (including AWS Bedrock)**:
-  - Static system prompt (including skills), static tool schemas, and an ephemeral per-turn page-state tail keep the prompt prefix byte-for-byte stable across turns.
-  - **AWS Bedrock**: Automatically attaches `cachePoint: { type: 'default' }` checkpoints to the system prompt and the penultimate conversation message on Bedrock Converse requests, with seamless fallback for Bedrock models that do not support `cachePoint`.
-  - **Anthropic**: Enables `cacheControl: { type: 'ephemeral' }` on every request.
-  - **OpenAI & Google Gemini**: Benefits from automatic implicit prefix caching.
-- **Configurable Appearance**:
-  - Customize the **Font** (`System default`, `Sans-serif`, `Serif`, `Monospace`) and **Background color** (any `#rrggbb` hex with one-click reset) under **Settings → General → Appearance**, applied before first paint across the side panel and settings.
-- **Zero In-App Nudges & Local-First Privacy**:
-  - Removed rating prompts (`RatingCard`) and "What's new" release banners (`WhatsNewCard`).
-  - Local builds compile with PostHog telemetry disabled. API keys stay in `chrome.storage.local` and are sent only to your configured provider.
+  - Byte-for-byte stable system prompt and tool schema prefix with ephemeral per-turn page state at the tail.
+  - **AWS Bedrock**: Attaches `cachePoint: { type: 'default' }` checkpoints with automatic fallback for models without cache-point support.
+  - **Anthropic**: Enables `cacheControl: { type: 'ephemeral' }` on requests.
+  - **OpenAI & Google Gemini**: Leverages automatic prefix caching.
+- **Appearance & Theme Engine**:
+  - Dedicated **Settings → Appearance** section with UI Language, segmented System/Light/Dark Theme toggle, Default/Strong Contrast, Font family, Font size (`12px`–`18px`), and separate **Light Theme** (`Default Light`, `Antigravity Light`, `Paper`, `Solarized Light`) and **Dark Theme** (`Default Dark`, `Everforest`, `Tokyo Night`, `Nord`, `Dracula`, `Solarized Dark`) presets plus custom Background, Foreground, and Accent `#RRGGBB` controls applied before first paint.
+- **Zero Telemetry & Automated CI Exfiltration Guards**:
+  - All telemetry, analytics, PostHog code, uninstall survey URLs, OpenRouter attribution headers, and UTM query tags have been completely removed.
+  - Enforced on every push and PR via `scripts/check-no-telemetry.mjs`, custom Semgrep privacy rules (`.semgrep/privacy.yml`), CodeQL static analysis, and GitHub Dependency Review.
 
 ## Supported LLM Providers
 
@@ -47,31 +51,34 @@ Per-site rules (**Allow**, **Ask**, **Block**) can be configured under **Setting
 1. **Prerequisites**: [Node.js](https://nodejs.org/) `>=24.22.1` and [pnpm](https://pnpm.io/installation) `^10.34.7`.
 2. **Clone and build**:
    ```bash
-   git clone https://github.com/andrey-savov/nanobrowser.git
-   cd nanobrowser
+   git clone https://github.com/andrey-savov/nanobrowser-plus.git
+   cd nanobrowser-plus
    pnpm install
    pnpm build
    ```
-   This builds the unpacked MV3 Chrome/Edge extension into `dist/`.
+   This builds the unpacked MV3 Chrome/Edge extension into `dist/` (or run `pnpm zip` to create `dist-zip/nanobrowserplus-<version>.zip`).
 3. **Load in Chrome or Edge**:
    - Open `chrome://extensions` (or `edge://extensions`).
    - Enable **Developer mode** (top right).
    - Click **Load unpacked** and select the `dist/` folder.
 4. **Configure**:
+   - Open **Settings → Appearance** to choose your theme preset, colors, contrast, font, and font size.
    - Open **Settings → Providers** to add your LLM provider(s).
    - Open **Settings → Permissions** to enable **Built-in Chrome DevTools** (`eval`/`devtools`) or add an **External MCP Server** URL.
-   - Open **Settings → Memory → Skills Folder** to connect a local or OneDrive/Google Drive skills folder.
-   - Open **Settings → General → Appearance** to customize theme, font, and background color.
+   - Open **Settings → Memory** and **Settings → Data** to connect your local/cloud folder (using `<folder>/skills/` and `<folder>/conversations/`).
 
 ## Development & Verification
 
 ```bash
-pnpm type-check   # WXT typegen + TypeScript strict check
-pnpm lint         # ESLint with layer boundary rules
-pnpm test         # Vitest unit test suite
-pnpm build        # Production MV3 build into dist/
+pnpm type-check                     # WXT typegen + TypeScript strict check
+pnpm lint                           # ESLint with layer boundary rules
+node scripts/check-no-telemetry.mjs # Zero-telemetry & fetch-allowlist check
+pnpm test                           # Vitest unit test suite
+pnpm build                          # Production MV3 build into dist/
 ```
 
-## Origin & History
+## Origin & Attribution
 
-This repository is a fork of [nanobrowser/nanobrowser](https://github.com/nanobrowser/nanobrowser) (Apache-2.0), which provides the underlying MV3 side-panel chat UI, tab-group automation, CDP browser-control layer, multi-provider LLM client, context compaction, and voice input. All upstream Apache-2.0 licensing and attribution are preserved in [LICENSE](LICENSE).
+NanobrowserPlus is an independent fork of [nanobrowser/nanobrowser](https://github.com/nanobrowser/nanobrowser) (Apache-2.0), which provides the underlying MV3 side-panel architecture, tab-group automation, CDP browser-control layer, multi-provider LLM client, context compaction, and voice input. All upstream Apache-2.0 licensing and attribution are preserved in [LICENSE](LICENSE).
+
+Please report bugs, feature requests, and security issues for NanobrowserPlus in [andrey-savov/nanobrowser-plus](https://github.com/andrey-savov/nanobrowser-plus/issues), not upstream.

@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/nanobrowser/nanobrowser.git"
+    "url": "https://github.com/andrey-savov/nanobrowser-plus.git"
   },
   "type": "module",
   "scripts": {

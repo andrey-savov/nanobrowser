@@ -1,21 +1,27 @@
-// Settings → About: the version, the project's licence, the website, and the open-source packages the extension ships with theirs.
+// Settings → About: the version, the project's licence, repository link, fork attribution, and runtime packages.
 import { SettingsCard } from './SettingsCard';
 import { t } from '@src/ui/i18n';
 import { LICENCES } from './licences';
-import { websiteUrl } from '@src/ui/links';
+import { UPSTREAM_REPO_URL, websiteUrl } from '@src/ui/links';
 
 export function AboutSection() {
   const manifest = chrome.runtime.getManifest();
   return (
     <div className="flex flex-col gap-6">
       <h2 className="sr-only">{t('settings.nav.about')}</h2>
-      <SettingsCard title="Nanobrowser" className="flex flex-col gap-1">
+      <SettingsCard title="NanobrowserPlus" className="flex flex-col gap-1">
         <p className="text-sm">{t('about.version', { version: manifest.version })}</p>
         <p className="text-sm text-nb-muted">{t('about.license', { license: 'Apache-2.0' })}</p>
         <p className="text-sm">
-          {t('about.website')}{' '}
+          GitHub:{' '}
           <a className="text-nb-link underline" href={websiteUrl('/')} target="_blank" rel="noreferrer">
-            nanobrowser.ai
+            github.com/andrey-savov/nanobrowser-plus
+          </a>
+        </p>
+        <p className="text-sm text-nb-muted">
+          Fork of{' '}
+          <a className="text-nb-link underline" href={UPSTREAM_REPO_URL} target="_blank" rel="noreferrer">
+            nanobrowser/nanobrowser
           </a>
         </p>
       </SettingsCard>
